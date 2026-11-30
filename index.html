@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12233f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="League Air">
+<title>League Air</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏃%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f0;--card:#fff;--ink:#12233f;--mut:#5b6b82;--line:#dde3d6;--acc:#b8d432;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1626;--card:#16233b;--ink:#eef2f7;--mut:#9fb0c8;--line:#2a3b58;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.45 Montserrat,system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom,0px)}
+header{background:#12233f;color:#fff;padding:calc(18px + env(safe-area-inset-top,0px)) 16px 14px;border-bottom:4px solid var(--acc)}
+h1{font:800 26px/1.05 Montserrat,sans-serif;margin:0;letter-spacing:-.5px}h1 span{color:var(--acc)}
+.sub{color:#c9d3e2;margin-top:6px;font-size:13px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.sub button{background:none;border:0;color:var(--acc);font:600 13px Montserrat;padding:0}
+nav{display:flex;gap:2px;padding:0 8px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{border:0;background:none;color:var(--mut);font:700 13px Montserrat,sans-serif;padding:12px 9px;border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:var(--ink);border-color:var(--acc)}
+main{padding:14px 12px 50px;max-width:760px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font:800 18px Montserrat,sans-serif;margin:0 0 8px}h3{font:700 15px Montserrat;margin:14px 0 6px}
+label{display:block;font-weight:600;margin:10px 0 4px;font-size:13px}
+textarea{resize:vertical;font-size:12px!important}
+select,input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+button.go{margin-top:12px;width:100%;border:0;border-radius:8px;background:var(--acc);color:#12233f;font:800 15px Montserrat,sans-serif;padding:12px}
+button.go.sm{width:auto;margin:0;padding:10px 16px;white-space:nowrap}
+button.ghost{border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;font:600 13px Montserrat;padding:8px 12px}
+button.ghost.bad{color:var(--bad)}
+button:disabled,select:disabled,input:disabled{opacity:.55}
+.w{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.bad{color:var(--bad);font-weight:600}.mut{color:var(--mut)}.ok{font-weight:700}.small{font-size:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pill{background:var(--acc);color:#12233f;border-radius:99px;padding:2px 10px;font-weight:800;font-size:12px;white-space:nowrap}
+.inl{display:flex;gap:8px;margin-top:10px;align-items:center}.inl>input,.inl>select{flex:1}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:7px 12px;font:700 12px Montserrat}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#12233f}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.aw{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.res{font:800 20px Montserrat;font-variant-numeric:tabular-nums}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#12233f;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;border:1px solid var(--acc)}
+#toast.on{opacity:1}
+</style></head><body>
+<header><h1>League <span>Air</span></h1><div class="sub" id="sub"></div></header>
+<nav id="nav"></nav><main id="app"></main><div id="toast"></div>
+<script type="module">
+/* =====================================================================
+   1) INCOLLA QUI LA CONFIGURAZIONE DI FIREBASE (Impostazioni progetto → Le tue app)
+   2) SCRIVI LA TUA EMAIL GOOGLE IN ADMIN_EMAILS (la stessa delle regole Firestore)
+   ===================================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyAKC4sHPJheHa_QMtCqPlRTNskMRnY9pTw",
+  authDomain: "league-air.firebaseapp.com",
+  projectId: "league-air",
+  storageBucket: "league-air.firebasestorage.app",
+  messagingSenderId: "144023559130",
+  appId: "1:144023559130:web:83b07ae9cfa8d734ec7ee3"
+};
+const ADMIN_EMAILS = ['msartori820@gmail.com'];
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, doc, collection, onSnapshot, setDoc, addDoc, deleteDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+/* ---------- costanti di gioco ---------- */
+const MODES = ['60m indoor', '200m indoor', '400m indoor', '100m outdoor', '200m outdoor', '400m outdoor'];
+const AWARDS = [['mvp', 'MVP'], ['sor', 'Miglior sorpresa'], ['fre', 'Miglior freshman'], ['cos', 'Mister Costanza']];
+const LIVELLI = [['reg', 'Regionale', 1.0], ['naz', 'Nazionale / Assoluti', 1.1], ['int', 'Internazionale', 1.2], ['gold', 'Gold / Diamond League', 1.3]];
+const FANTA_PTS = [100, 50, 25];          // 1°, 2°, 3° del premio
+const PRON_BASE = 100, PRON_K = 50, PRON_BONUS = 20;   // 100 − 50 × errore%, +20 se esatto
+
+/* ---------- utilità ---------- */
+const $ = s => document.querySelector(s);
+const E = (t, a = {}, ...c) => {
+  const e = document.createElement(t);
+  for (const k in a) {
+    const v = a[k];
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e[k] = v;
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  c.flat().forEach(x => e.append(x && x.nodeType ? x : document.createTextNode(x == null ? '' : x)));
+  return e;
+};
+const num = v => { if (v == null || v === '') return null; const x = parseFloat(String(v).replace(',', '.')); return isNaN(x) ? null : x; };
+const fmtT = t => t == null ? '–' : Number(t).toFixed(2);
+const toD = ts => ts && ts.toDate ? ts.toDate() : null;
+const pad = n => String(n).padStart(2, '0');
+const toInput = d => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+const fmtDT = d => d ? d.toLocaleString('it-IT', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '–';
+const left = d => {
+  const ms = d - Date.now(); if (ms <= 0) return 'chiuso';
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), g = Math.floor(h / 24);
+  return g ? `${g}g ${h % 24}h` : h ? `${h}h ${m % 60}m` : `${Math.max(m, 1)}m`;
+};
+const isIndoor = g => /indoor/.test(g || '');
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+
+/* ---------- stato ---------- */
+const S = {me: null, email: '', admin: false, cfg: {}, at: {}, perf: {}, users: {}, pron: {}, fanta: {}, sbp: {},
+  tab: 'prossime', cl: 'an', adm: 'atleti', editAt: null, d: {}};
+const L = {};      // listener attivi
+let C = {};        // cache statistiche (si azzera a ogni disegno)
+
+/* campi legati alle bozze: il valore digitato resta anche se arrivano aggiornamenti */
+const val = (key, def) => key in S.d ? S.d[key] : (def ?? '');
+function field(key, def, attrs = {}) {
+  return E('input', {type: 'text', ...attrs, value: val(key, def), oninput: e => { S.d[key] = e.target.value; }});
+}
+function pick(key, def, opts, attrs = {}) {
+  const {after, ...rest} = attrs; const cur = String(val(key, def));
+  return E('select', {...rest, onchange: e => { S.d[key] = e.target.value; if (after) after(e.target.value); }},
+    ...opts.map(([v, l]) => { const o = E('option', {value: v}, l); if (String(v) === cur) o.selected = true; return o; }));
+}
+const clearDrafts = pre => Object.keys(S.d).forEach(k => { if (k.startsWith(pre)) delete S.d[k]; });
+
+/* ---------- calcoli ---------- */
+const nm = uid => (S.users[uid] && S.users[uid].name) || 'Giocatore';
+const atList = () => Object.entries(S.at).sort((a, b) => (a[1].n || '').localeCompare(b[1].n || ''));
+const atOpts = () => [['', '— scegli —'], ...atList().map(([id, a]) => [id, a.n])];
+const livCoeff = l => { const c = num((S.cfg.liv || {})[l]); if (c != null) return c; const d = LIVELLI.find(x => x[0] === l); return d ? d[2] : 1; };
+const livName = l => (LIVELLI.find(x => x[0] === l) || [, '–'])[1];
+
+function waPts(sex, g, t) {
+  const c = (S.cfg.coeff || {})[sex + '|' + g];
+  if (!c || t == null || [0, 1, 2].some(i => num(c[i]) == null)) return null;
+  return Math.floor(num(c[0]) * (t + num(c[1])) ** 2 + num(c[2]));
+}
+const windOk = p => !['100m outdoor', '200m outdoor'].includes(p.g) || p.w == null || p.w <= (num(S.cfg.ventoMax) ?? 2);
+const valid = p => p.t != null && !p.stato && windOk(p);
+
+function atStats(id) {
+  if (C[id]) return C[id];
+  const a = S.at[id];
+  const ps = Object.values(S.perf).filter(p => p.a === id && valid(p));
+  const raw = [], wt = [];
+  ps.forEach(p => { const x = waPts(a.s, p.g, p.t); if (x != null) { raw.push(x); wt.push(x * livCoeff(p.l)); } });
+  const top = Math.round(wt.sort((x, y) => y - x).slice(0, 3).reduce((s, x) => s + x, 0));
+  const sbs = ps.filter(p => p.g === a.g).map(p => p.t);
+  const sb = sbs.length ? Math.min(...sbs) : null;
+  const imp = sb != null && a.pb ? (a.pb - sb) / a.pb : null;
+  const m = raw.length ? raw.reduce((s, x) => s + x, 0) / raw.length : 0;
+  const sd = raw.length >= (num(S.cfg.minGare) ?? 3) ? Math.sqrt(raw.reduce((s, x) => s + (x - m) ** 2, 0) / raw.length) : null;
+  return C[id] = {top, sb, imp, sd, n: ps.length};
+}
+function awardRank(k) {
+  const l = Object.keys(S.at).map(id => ({id, a: S.at[id], s: atStats(id)}));
+  if (k === 'mvp') return l.filter(x => x.s.top > 0).sort((x, y) => y.s.top - x.s.top);
+  if (k === 'sor') return l.filter(x => !x.a.fr && x.s.imp != null).sort((x, y) => y.s.imp - x.s.imp);
+  if (k === 'fre') return l.filter(x => x.a.fr && x.s.imp != null).sort((x, y) => y.s.imp - x.s.imp);
+  if (k === 'cos') return l.filter(x => x.s.sd != null).sort((x, y) => x.s.sd - y.s.sd);
+  return [];
+}
+const awVal = (k, x) => k === 'mvp' ? x.s.top + ' pt' : k === 'cos' ? 'σ ' + x.s.sd.toFixed(1) : (x.s.imp * 100 >= 0 ? '+' : '') + (x.s.imp * 100).toFixed(2) + '%';
+
+function pronPts(p, guess) {
+  if (guess == null) return 0;
+  if (p.stato) return 0;                 // DNF / DQ
+  if (p.t == null) return null;          // risultato non ancora inserito
+  const err = Math.abs(guess - p.t) / p.t * 100;
+  let x = Math.max(0, Math.round(PRON_BASE - PRON_K * err));
+  if (Math.abs(guess - p.t) < 0.005) x += PRON_BONUS;
+  return x;
+}
+function pronTot(mode) {   // 'an' | 'ap' | 'cl'
+  const t = {}; Object.keys(S.users).forEach(u => t[u] = {g: 0, sb: 0});
+  const add = (u, k, v) => { t[u] = t[u] || {g: 0, sb: 0}; t[u][k] += v || 0; };
+  for (const [id, p] of Object.entries(S.perf)) {
+    if (p.t == null && !p.stato) continue;
+    if (mode === 'ap' && !isIndoor(p.g)) continue;
+    if (mode === 'cl' && isIndoor(p.g)) continue;
+    for (const [u, g] of Object.entries(S.pron[id] || {})) add(u, 'g', pronPts(p, g));
+  }
+  if (mode === 'an') for (const [u, d] of Object.entries(S.sbp)) for (const [aid, g] of Object.entries(d.p || {})) {
+    if (!S.at[aid]) continue; const sb = atStats(aid).sb; if (sb != null) add(u, 'sb', pronPts({t: sb}, g));
+  }
+  return Object.entries(t).map(([u, x]) => ({u, g: x.g, sb: x.sb, tot: x.g + x.sb})).sort((a, b) => b.tot - a.tot);
+}
+function fantaTot() {
+  const R = {}; AWARDS.forEach(([k]) => R[k] = awardRank(k).map(x => x.id));
+  const t = {}; Object.keys(S.users).forEach(u => t[u] = 0);
+  for (const [u, f] of Object.entries(S.fanta)) {
+    t[u] = t[u] || 0;
+    AWARDS.forEach(([k]) => { const i = f[k] ? R[k].indexOf(f[k]) : -1; if (i >= 0 && i < 3) t[u] += FANTA_PTS[i]; });
+  }
+  return Object.entries(t).map(([u, pt]) => ({u, pt})).sort((a, b) => b.pt - a.pt);
+}
+const fantaDL = () => toD(S.cfg.fantaDeadline);
+const fantaClosed = () => { const d = fantaDL(); return !!d && d <= Date.now(); };
+
+/* ---------- viste ---------- */
+function vLogin() {
+  return E('div', {class: 'card'}, E('h2', {}, 'Benvenuto'),
+    E('div', {class: 'mut'}, 'Entra con il tuo account Google per giocare. Il tuo nome comparirà nelle classifiche.'),
+    E('button', {class: 'go', onclick: login}, 'Entra con Google'));
+}
+
+function vProssime() {
+  const now = Date.now();
+  const open = Object.entries(S.perf).filter(([, p]) => toD(p.at) && toD(p.at) > now).sort((a, b) => toD(a[1].at) - toD(b[1].at));
+  const c = E('div');
+  c.append(E('div', {class: 'card'}, E('h2', {}, 'Prossime prestazioni'),
+    E('div', {class: 'mut small'}, 'Scrivi il tempo in secondi (es. 6.72). Puoi cambiarlo fino all’orario di partenza. Punti: 100 − 50 per ogni 1% di errore, +20 se lo becchi al centesimo.')));
+  if (!open.length) c.append(E('div', {class: 'card mut'}, 'Nessuna prestazione in programma per ora.'));
+  open.forEach(([id, p]) => {
+    const a = S.at[p.a] || {n: '?'}; const mine = (S.pron[id] || {})[S.me];
+    c.append(E('div', {class: 'card'},
+      E('div', {class: 'row'}, E('b', {}, a.n), E('span', {class: 'pill'}, '⏱ ' + left(toD(p.at)))),
+      E('div', {class: 'mut small'}, [p.g, p.m, livName(p.l)].filter(Boolean).join(' · ')),
+      E('div', {class: 'mut small'}, fmtDT(toD(p.at)) + (a.pb ? ' · PB ' + fmtT(a.pb) : '')),
+      E('div', {class: 'inl'}, field('p.' + id, mine ?? '', {inputmode: 'decimal', placeholder: 'il tuo tempo'}),
+        E('button', {class: 'go sm', onclick: () => savePron(id)}, mine != null ? 'Aggiorna' : 'Salva')),
+      mine != null ? E('div', {class: 'mut small', style: 'margin-top:6px'}, '✓ Il tuo pronostico: ' + fmtT(mine)) : ''));
+  });
+  return c;
+}
+
+function vRisultati() {
+  const now = Date.now();
+  const done = Object.entries(S.perf).filter(([, p]) => toD(p.at) && toD(p.at) <= now).sort((a, b) => toD(b[1].at) - toD(a[1].at));
+  const c = E('div');
+  if (!done.length) return E('div', {class: 'card mut'}, 'Qui compariranno le prestazioni chiuse, con i pronostici di tutti.');
+  done.forEach(([id, p]) => {
+    const a = S.at[p.a] || {n: '?'};
+    const res = p.stato ? p.stato.toUpperCase() : p.t != null ? fmtT(p.t) + (p.w != null ? ` (${p.w > 0 ? '+' : ''}${p.w})` : '') : 'in attesa';
+    const rows = Object.entries(S.pron[id] || {}).map(([u, g]) => ({u, g, pt: pronPts(p, g)}))
+      .sort((x, y) => (y.pt ?? -1) - (x.pt ?? -1) || nm(x.u).localeCompare(nm(y.u)));
+    c.append(E('div', {class: 'card'},
+      E('div', {class: 'row'}, E('div', {}, E('b', {}, a.n), E('div', {class: 'mut small'}, [p.g, p.m, livName(p.l)].filter(Boolean).join(' · ')),
+        E('div', {class: 'mut small'}, fmtDT(toD(p.at)))), E('div', {class: 'res'}, res)),
+      rows.length ? E('div', {class: 'w'}, E('table', {}, E('tr', {}, E('th', {}, 'Giocatore'), E('th', {class: 'n'}, 'Pronostico'), E('th', {class: 'n'}, 'Punti')),
+        ...rows.map(r => E('tr', {}, E('td', {}, nm(r.u) + (r.u === S.me ? ' (tu)' : '')), E('td', {class: 'n'}, fmtT(r.g)),
+          E('td', {class: 'n ok'}, r.pt == null ? '–' : r.pt + (p.t != null && Math.abs(r.g - p.t) < 0.005 ? ' 🎯' : ''))))))
+        : E('div', {class: 'mut small', style: 'margin-top:8px'}, 'Nessun pronostico.')));
+  });
+  return c;
+}
+
+function vFanta() {
+  const dl = fantaDL(), lock = fantaClosed(), mine = S.fanta[S.me] || {}, mysb = (S.sbp[S.me] || {}).p || {};
+  const c = E('div');
+  if (!atList().length) return E('div', {class: 'card mut'}, 'Il responsabile deve ancora caricare gli atleti.');
+  const card = E('div', {class: 'card'}, E('h2', {}, 'La mia Fantasquadra'),
+    E('div', {class: 'mut small'}, (dl ? (lock ? 'Scelte chiuse dal ' : 'Scelte aperte fino al ') + fmtDT(dl) + '. ' : '') +
+      'Indovina chi vincerà ogni premio: 100 punti se vince, 50 se arriva 2°, 25 se arriva 3°. Puoi scegliere lo stesso atleta per più premi. Le scelte restano segrete fino alla scadenza.'));
+  AWARDS.forEach(([k, l]) => card.append(E('label', {}, l), pick('f.' + k, mine[k] || '', atOpts(), {disabled: lock})));
+  card.append(E('h3', {}, 'Pronostici SB stagionale'),
+    E('div', {class: 'mut small'}, 'Il miglior tempo stagionale di ogni atleta nella sua gara di riferimento. Stessi punti dei pronostici gara, contano nella classifica Pronostici annuale.'));
+  atList().forEach(([id, a]) => card.append(E('label', {}, a.n + ' · ' + a.g + (a.pb ? ' (PB ' + fmtT(a.pb) + ')' : '')),
+    field('s.' + id, mysb[id] ?? '', {inputmode: 'decimal', disabled: lock, placeholder: 'SB prevista'})));
+  card.append(E('button', {class: 'go', disabled: lock, onclick: saveFanta}, lock ? 'Scelte bloccate' : 'Salva le mie scelte'));
+  c.append(card);
+  if (lock) {
+    const us = Object.keys(S.fanta).sort((a, b) => nm(a).localeCompare(nm(b)));
+    c.append(E('div', {class: 'card'}, E('h2', {}, 'Le Fantasquadre di tutti'), E('div', {class: 'w'}, E('table', {},
+      E('tr', {}, E('th', {}, 'Giocatore'), ...AWARDS.map(([, l]) => E('th', {}, l))),
+      ...us.map(u => E('tr', {}, E('td', {}, nm(u)), ...AWARDS.map(([k]) => E('td', {}, (S.at[S.fanta[u][k]] || {}).n || '–'))))))));
+  }
+  return c;
+}
+
+function rankTable(head, rows) {
+  return E('div', {class: 'w'}, E('table', {}, E('tr', {}, E('th', {}, '#'), ...head.map((h, i) => E('th', {class: i ? 'n' : ''}, h))),
+    ...rows.map((r, i) => E('tr', {}, E('td', {}, i + 1), ...r.map((v, j) => E('td', {class: j ? 'n' + (j === r.length - 1 ? ' ok' : '') : ''}, v))))));
+}
+function vClass() {
+  const c = E('div');
+  const segs = [['an', 'Pronostici · Anual'], ['ap', 'Apertura'], ['cl', 'Clausura'], ['fanta', 'Fantaclassifica'], ['tot', 'Complessiva']];
+  c.append(E('div', {class: 'seg'}, ...segs.map(([k, l]) => E('button', {class: S.cl === k ? 'on' : '', onclick: () => { S.cl = k; draw(); }}, l))));
+  const me = u => nm(u) + (u === S.me ? ' (tu)' : '');
+  if (S.cl === 'an') {
+    c.append(E('div', {class: 'card'}, E('h2', {}, 'Pronostici · Anual'),
+      E('div', {class: 'mut small'}, 'Somma di tutte le gare indoor e outdoor + pronostici SB stagionale (provvisori fino a fine stagione).'),
+      rankTable(['Giocatore', 'Gare', 'SB', 'Totale'], pronTot('an').map(r => [me(r.u), r.g, r.sb, r.tot]))));
+  } else if (S.cl === 'ap' || S.cl === 'cl') {
+    c.append(E('div', {class: 'card'}, E('h2', {}, S.cl === 'ap' ? 'Apertura · indoor' : 'Clausura · outdoor'),
+      rankTable(['Giocatore', 'Punti'], pronTot(S.cl).map(r => [me(r.u), r.g]))));
+  } else if (S.cl === 'fanta') {
+    c.append(E('div', {class: 'card'}, E('h2', {}, 'Fantaclassifica'),
+      E('div', {class: 'mut small'}, fantaClosed() ? 'Provvisoria: calcolata su chi è in testa ai premi adesso. Diventa definitiva a fine stagione.' : 'Le Fantasquadre si vedono dopo la scadenza delle scelte.'),
+      fantaClosed() ? rankTable(['Giocatore', 'Punti'], fantaTot().map(r => [me(r.u), r.pt])) : ''));
+  } else {
+    const F = fantaClosed() ? fantaTot() : [], P = pronTot('an');
+    const mf = Math.max(0, ...F.map(r => r.pt)), mp = Math.max(0, ...P.map(r => r.tot));
+    const us = new Set([...F.map(r => r.u), ...P.map(r => r.u)]);
+    const rows = [...us].map(u => {
+      const f = (F.find(r => r.u === u) || {pt: 0}).pt, p = (P.find(r => r.u === u) || {tot: 0}).tot;
+      const fp = mf ? f / mf * 100 : 0, pp = mp ? p / mp * 100 : 0;
+      return {u, fp, pp, t: fp + pp};
+    }).sort((a, b) => b.t - a.t);
+    c.append(E('div', {class: 'card'}, E('h2', {}, 'Complessiva'),
+      E('div', {class: 'mut small'}, 'In ogni classifica il primo vale 100 e gli altri la loro percentuale rispetto a lui. Massimo 200.'),
+      rankTable(['Giocatore', 'Fanta', 'Pronostici', 'Totale'], rows.map(r => [me(r.u), r.fp.toFixed(1), r.pp.toFixed(1), r.t.toFixed(1)]))));
+  }
+  return c;
+}
+
+function vAtleti() {
+  const c = E('div');
+  const card = E('div', {class: 'card'}, E('h2', {}, 'Premi (provvisori)'));
+  AWARDS.forEach(([k, l]) => {
+    const r = awardRank(k).slice(0, 3);
+    card.append(E('h3', {}, l), r.length ? r.map((x, i) => E('div', {class: 'aw'}, E('span', {}, (i + 1) + '° ' + x.a.n), E('span', {class: 'ok'}, awVal(k, x))))
+      : E('div', {class: 'mut small'}, 'Ancora nessun dato.'));
+  });
+  const W = S.cfg.winners || {};
+  card.append(E('h3', {}, 'Premi a votazione'),
+    E('div', {class: 'aw'}, E('span', {}, 'Cagacazzo'), E('span', {class: 'ok'}, (S.at[W.cag] || {}).n || 'a fine stagione')),
+    E('div', {class: 'aw'}, E('span', {}, 'Premio Rocco Siffredi'), E('span', {class: 'ok'}, (S.at[W.sif] || {}).n || 'a fine stagione')));
+  c.append(card);
+  c.append(E('div', {class: 'card'}, E('h2', {}, 'Atleti'), E('div', {class: 'w'}, E('table', {},
+    E('tr', {}, E('th', {}, 'Atleta'), E('th', {}, 'Gara'), E('th', {class: 'n'}, 'PB'), E('th', {class: 'n'}, 'SB'), E('th', {class: 'n'}, 'Top 3'), E('th', {class: 'n'}, 'Gare')),
+    ...atList().map(([id, a]) => { const s = atStats(id); return E('tr', {}, E('td', {}, a.n + (a.fr ? ' 🆕' : '')), E('td', {}, a.g), E('td', {class: 'n'}, fmtT(a.pb)), E('td', {class: 'n'}, fmtT(s.sb)), E('td', {class: 'n'}, s.top), E('td', {class: 'n'}, s.n)); })))));
+  if (!Object.values(S.cfg.coeff || {}).some(x => x && num(x[0]) != null))
+    c.append(E('div', {class: 'mut small'}, 'I coefficienti WA non sono ancora stati inseriti: i punti compaiono quando saranno caricati.'));
+  return c;
+}
+
+/* ---------- admin ---------- */
+function vAdmin() {
+  const c = E('div');
+  c.append(E('div', {class: 'seg'}, ...[['atleti', 'Atleti'], ['gare', 'Gare e risultati'], ['set', 'Impostazioni']]
+    .map(([k, l]) => E('button', {class: S.adm === k ? 'on' : '', onclick: () => { S.adm = k; draw(); }}, l))));
+  c.append(S.adm === 'atleti' ? aAtleti() : S.adm === 'gare' ? aGare() : aSet());
+  return c;
+}
+function aAtleti() {
+  const c = E('div'), ed = S.editAt, cur = ed ? S.at[ed] || {} : {};
+  c.append(E('div', {class: 'card'}, E('h2', {}, ed ? 'Modifica atleta' : 'Nuovo atleta'),
+    E('label', {}, 'Nome'), field('a.n', cur.n || ''),
+    E('label', {}, 'Sesso'), pick('a.s', cur.s || 'M', [['M', 'Uomo'], ['F', 'Donna']]),
+    E('label', {}, 'Gara di riferimento'), pick('a.g', cur.g || MODES[0], MODES.map(m => [m, m])),
+    E('label', {}, 'PB nella gara di riferimento (secondi)'), field('a.pb', cur.pb ?? '', {inputmode: 'decimal'}),
+    E('label', {}, 'Freshman'), pick('a.fr', cur.fr ? '1' : '', [['', 'No'], ['1', 'Sì']]),
+    E('button', {class: 'go', onclick: saveAt}, ed ? 'Salva modifiche' : 'Aggiungi atleta'),
+    ed ? E('button', {class: 'ghost', style: 'margin-top:8px;width:100%', onclick: () => { S.editAt = null; clearDrafts('a.'); draw(); }}, 'Annulla') : ''));
+  c.append(E('div', {class: 'card'}, E('h2', {}, 'Atleti (' + atList().length + ')'),
+    ...atList().map(([id, a]) => E('div', {class: 'aw'}, E('span', {}, a.n + ' · ' + a.g + (a.fr ? ' 🆕' : '')),
+      E('span', {}, E('button', {class: 'ghost', onclick: () => { S.editAt = id; clearDrafts('a.'); draw(); scrollTo(0, 0); }}, 'Modifica'), ' ',
+        E('button', {class: 'ghost bad', onclick: () => delAt(id)}, 'Elimina'))))));
+  return c;
+}
+/* ---------- incolla risultati ---------- */
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[−–]/g, '-');
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const RANGE = {'60m': [6, 10], '100m': [9.4, 15], '200m': [19, 32], '400m': [42, 80]};
+const today = () => toInput(new Date()).slice(0, 10);
+const perfsOfDay = day => Object.entries(S.perf).filter(([, p]) => toInput(toD(p.at)).slice(0, 10) === day)
+  .sort((a, b) => toD(a[1].at) - toD(b[1].at));
+
+function parseLines(txt) {
+  let wind = null; const out = [];
+  txt.split(/\r?\n/).forEach(raw => {
+    const n = norm(raw);
+    const wm = n.match(/(?:VENTO|WIND|\bV|\bW)\s*[:=]?\s*\(?([+-]?\d{1,2}[.,]\d)(?!\d)/);
+    if (/^\s*(SERIE|BATTERIA|FINALE|HEAT|RACE)\b/.test(n)) wind = null;     // nuova serie
+    else if (!parseTimes(n).length && /(\d{2,3}\s?M\b|METRI|UOMINI|DONNE|MASCHIL|FEMMINIL|ALLIEV|JUNIOR|PROMESS|ASSOLUT|SENIOR|CADETT)/.test(n)) wind = null; // nuova gara
+    if (wm) wind = num(wm[1]);
+    if (n.trim()) out.push({i: out.length, raw: raw.trim().replace(/\s+/g, ' '), n, wind});
+  });
+  return out;
+}
+function parseTimes(n) {
+  const res = [], re = /(?:(\d{1,2}):)?(\d{1,2})[.,](\d{2})(\d)?(?!\d|[.,:]\d)/g; let m;
+  while ((m = re.exec(n))) {
+    const pre = n[m.index - 1]; if (pre && /[\d.,:]/.test(pre)) continue;
+    const cs = +m[3] + (m[4] && +m[4] > 0 ? 1 : 0);   // millesimi: si arrotonda per eccesso (regola WA)
+    res.push({t: Math.round(((m[1] ? +m[1] * 60 : 0) + +m[2] + cs / 100) * 100) / 100, end: re.lastIndex});
+  }
+  return res;
+}
+function candidates(p, lines) {
+  const a = S.at[p.a]; if (!a) return [];
+  const toks = norm(a.n).split(/\s+/).filter(t => t.length >= 2);
+  if (!toks.length) return [];
+  const has = (n, t) => new RegExp('(^|[^A-Z])' + esc(t) + '([^A-Z]|$)').test(n);
+  let ls = lines.filter(l => toks.every(t => has(l.n, t)));
+  if (!ls.length) ls = lines.filter(l => has(l.n, toks[toks.length - 1]));
+  const [lo, hi] = RANGE[(p.g || '').split(' ')[0]] || [0, 999];
+  const look = (l, own) => {      // legge una riga: stato, tempo, vento
+    if (/(^|[^A-Z])(DNF|DNS|DQ|DSQ|NP|RIT|SQUAL\w*|RITIRAT\w*|NON PARTIT\w*|FALSA PARTENZA)([^A-Z]|$)/.test(l.n))
+      return {raw: own.raw + (l === own ? '' : ' … ' + l.raw), stato: /DQ|DSQ|SQUAL|FALSA/.test(l.n) ? 'dq' : 'dnf'};
+    const ts = parseTimes(l.n).filter(x => x.t >= lo && x.t <= hi);
+    if (!ts.length) return null;
+    let w = l.wind;
+    const after = l.n.slice(ts[0].end).match(/(?:^|[\s(])([+-]\d{1,2}[.,]\d)(?!\d)/);
+    if (after) w = num(after[1]);
+    return {raw: own.raw + (l === own ? '' : ' … ' + l.raw), t: ts[0].t, w: isIndoor(p.g) || /400/.test(p.g) ? null : w};
+  };
+  return ls.map(l => {
+    let r = look(l, l);
+    // testo copiato da PDF: a volte nome e tempo finiscono su righe diverse
+    for (let j = l.i + 1; !r && j <= l.i + 5 && j < lines.length; j++) r = look(lines[j], l);
+    return r;
+  }).filter(Boolean);
+}
+function analyze() {
+  const txt = val('x.txt', '');
+  if (!txt.trim()) return toast('Incolla prima il testo dei risultati');
+  const perfs = perfsOfDay(val('x.day', today()));
+  if (!perfs.length) return toast('Nessuna prestazione in quel giorno');
+  const lines = parseLines(txt);
+  S.found = perfs.map(([id, p]) => ({id, c: candidates(p, lines)}));
+  S.found.forEach(f => {
+    const k = 'x.' + f.id + '.', c = f.c[0]; clearDrafts(k);
+    S.d[k + 'ok'] = c ? '1' : '';
+    if (c) { S.d[k + 't'] = c.t ?? ''; S.d[k + 'w'] = c.w ?? ''; S.d[k + 's'] = c.stato || ''; }
+  });
+  const ok = S.found.filter(f => f.c.length).length;
+  toast(`Trovati ${ok} su ${S.found.length}: controlla e conferma`); draw();
+}
+async function confirmPaste() {
+  let n = 0;
+  for (const f of S.found) {
+    const k = 'x.' + f.id + '.', p = S.perf[f.id];
+    if (!p || val(k + 'ok', '') !== '1') continue;
+    const stato = val(k + 's', '') || null, t = stato ? null : num(val(k + 't', ''));
+    if (!stato && t == null) continue;
+    try { await setDoc(doc(db, 'perf', f.id), {t, w: stato || isIndoor(p.g) ? null : num(val(k + 'w', '')), stato}, {merge: true}); n++; }
+    catch (e) { return fail(e); }
+  }
+  S.found = null; clearDrafts('x.'); toast(n + ' risultati salvati ✓'); draw();
+}
+function aPaste() {
+  const day = val('x.day', today()), perfs = perfsOfDay(day);
+  const card = E('div', {class: 'card'}, E('h2', {}, '📋 Incolla risultati'),
+    E('div', {class: 'mut small'}, 'Apri la pagina dei risultati del meeting (FIDAL o altro), seleziona tutto, copia e incolla qui. L’app cerca i tuoi atleti in gara nel giorno scelto e propone tempo e vento.'),
+    E('label', {}, 'Giorno delle gare'),
+    E('input', {type: 'date', value: day, onchange: e => { S.d['x.day'] = e.target.value; S.found = null; draw(); }}),
+    E('div', {class: 'mut small', style: 'margin-top:4px'}, perfs.length ? perfs.length + ' prestazioni: ' + perfs.map(([, p]) => (S.at[p.a] || {n: '?'}).n).join(', ') : 'Nessuna prestazione in questo giorno.'),
+    E('label', {}, 'Testo dei risultati'),
+    E('textarea', {rows: 6, placeholder: 'Incolla qui…', oninput: e => { S.d['x.txt'] = e.target.value; }}, val('x.txt', '')),
+    E('button', {class: 'go', onclick: analyze}, 'Analizza'));
+  if (S.found) {
+    card.append(E('h3', {}, 'Controlla prima di salvare'));
+    S.found.forEach(f => {
+      const p = S.perf[f.id]; if (!p) return;
+      const a = S.at[p.a] || {n: '?'}, k = 'x.' + f.id + '.';
+      const fill = c => { S.d[k + 't'] = c.t ?? ''; S.d[k + 'w'] = c.w ?? ''; S.d[k + 's'] = c.stato || ''; S.d[k + 'ok'] = '1'; draw(); };
+      card.append(E('div', {style: 'padding:10px 0;border-bottom:1px solid var(--line)'},
+        E('div', {class: 'row'}, E('div', {}, E('b', {}, a.n), E('div', {class: 'mut small'}, p.g + (p.t != null || p.stato ? ' · già inserito: ' + (p.stato ? p.stato.toUpperCase() : fmtT(p.t)) : ''))),
+          pick(k + 'ok', '', [['1', '✓ Salva'], ['', '✗ Salta']], {style: 'width:auto'})),
+        !f.c.length ? E('div', {class: 'bad small', style: 'margin-top:6px'}, 'Non trovato nel testo: scrivilo a mano o salta.')
+          : f.c.length > 1 ? E('div', {}, E('label', {}, f.c.length + ' righe trovate (es. batteria e finale): scegli quella giusta'),
+            pick(k + 'c', '0', f.c.map((c, i) => [String(i), (c.stato ? c.stato.toUpperCase() : fmtT(c.t) + (c.w != null ? ` (${c.w > 0 ? '+' : ''}${c.w})` : '')) + ' · ' + c.raw.slice(0, 60)]), {after: v => fill(f.c[+v])}))
+          : E('div', {class: 'mut small', style: 'margin-top:6px'}, 'Riga: ' + f.c[0].raw.slice(0, 90)),
+        E('div', {class: 'g3', style: 'margin-top:8px'},
+          field(k + 't', '', {inputmode: 'decimal', placeholder: 'tempo'}),
+          field(k + 'w', '', {inputmode: 'decimal', placeholder: 'vento', disabled: isIndoor(p.g)}),
+          pick(k + 's', '', [['', 'Arrivato'], ['dnf', 'DNF'], ['dq', 'DQ']]))));
+    });
+    card.append(E('button', {class: 'go', onclick: confirmPaste}, 'Conferma e salva'),
+      E('button', {class: 'ghost', style: 'margin-top:8px;width:100%', onclick: () => { S.found = null; clearDrafts('x.'); draw(); }}, 'Annulla'));
+  }
+  return card;
+}
+
+function aGare() {
+  const c = E('div');
+  c.append(aPaste());
+  c.append(E('div', {class: 'card'}, E('h2', {}, 'Nuova prestazione'),
+    E('div', {class: 'mut small'}, 'Una riga per ogni atleta in gara. I pronostici si chiudono all’orario indicato.'),
+    E('label', {}, 'Atleta'), pick('g.a', '', atOpts(), {after: v => { if (S.at[v]) S.d['g.g'] = S.at[v].g; draw(); }}),
+    E('label', {}, 'Gara'), pick('g.g', MODES[0], MODES.map(m => [m, m])),
+    E('label', {}, 'Meeting'), field('g.m', '', {placeholder: 'es. Meeting di Ancona'}),
+    E('label', {}, 'Livello'), pick('g.l', 'reg', LIVELLI.map(([k, l]) => [k, l + ' ×' + livCoeff(k)])),
+    E('label', {}, 'Data e orario di partenza'), field('g.at', '', {type: 'datetime-local'}),
+    E('button', {class: 'go', onclick: addPerf}, 'Aggiungi')));
+  const list = Object.entries(S.perf).sort((a, b) => (toD(b[1].at) || 0) - (toD(a[1].at) || 0));
+  c.append(E('div', {class: 'card'}, E('h2', {}, 'Prestazioni e risultati'),
+    E('div', {class: 'mut small'}, 'Inserisci tempo e vento (solo outdoor). DNF/DQ: tutti prendono 0.'),
+    !list.length ? E('div', {class: 'mut'}, 'Nessuna prestazione.') : '',
+    ...list.map(([id, p]) => E('div', {style: 'padding:10px 0;border-bottom:1px solid var(--line)'},
+      E('div', {class: 'row'}, E('b', {}, (S.at[p.a] || {n: '?'}).n + ' · ' + p.g), E('span', {class: 'mut small'}, livName(p.l))),
+      E('div', {class: 'mut small'}, (p.m || '') + ' · ' + fmtDT(toD(p.at))),
+      E('div', {class: 'g3', style: 'margin-top:8px'},
+        field('r.t.' + id, p.t ?? '', {inputmode: 'decimal', placeholder: 'tempo'}),
+        field('r.w.' + id, p.w ?? '', {inputmode: 'decimal', placeholder: 'vento', disabled: isIndoor(p.g)}),
+        pick('r.s.' + id, p.stato || '', [['', 'Arrivato'], ['dnf', 'DNF'], ['dq', 'DQ']])),
+      E('div', {class: 'inl'}, field('r.at.' + id, toInput(toD(p.at)), {type: 'datetime-local'})),
+      E('div', {class: 'inl'}, E('button', {class: 'go sm', onclick: () => saveRes(id)}, 'Salva'),
+        E('button', {class: 'ghost bad', onclick: () => delPerf(id)}, 'Elimina'))))));
+  return c;
+}
+function aSet() {
+  const cfg = S.cfg, co = cfg.coeff || {}, W = cfg.winners || {};
+  const c = E('div', {class: 'card'}, E('h2', {}, 'Impostazioni'),
+    E('label', {}, 'Scadenza Fantasquadre e pronostici SB'), field('cfg.dl', toInput(fantaDL()), {type: 'datetime-local'}),
+    E('div', {class: 'g3'},
+      E('div', {}, E('label', {}, 'Vento max'), field('cfg.vm', cfg.ventoMax ?? 2, {inputmode: 'decimal'})),
+      E('div', {}, E('label', {}, 'Gare min. Costanza'), field('cfg.mg', cfg.minGare ?? 3, {inputmode: 'numeric'})), E('div')),
+    E('h3', {}, 'Coefficienti livello gara (solo Fanta)'),
+    ...LIVELLI.map(([k, l]) => E('div', {class: 'inl'}, E('span', {style: 'flex:2'}, l), field('cfg.liv.' + k, livCoeff(k), {inputmode: 'decimal', style: 'flex:1'}))),
+    E('h3', {}, 'Coefficienti WA (punti = a × (tempo + b)² + c)'));
+  ['M', 'F'].forEach(s => MODES.forEach(m => {
+    const k = s + '|' + m, v = co[k] || [];
+    c.append(E('label', {}, (s === 'M' ? 'Uomini' : 'Donne') + ' · ' + m),
+      E('div', {class: 'g3'}, ...[0, 1, 2].map(i => field('cfg.c.' + k + '.' + i, v[i] ?? '', {inputmode: 'decimal', placeholder: 'abc'[i]}))));
+  }));
+  c.append(E('h3', {}, 'Premi a votazione (buste chiuse)'),
+    E('label', {}, 'Cagacazzo'), pick('cfg.w.cag', W.cag || '', atOpts()),
+    E('label', {}, 'Premio Rocco Siffredi'), pick('cfg.w.sif', W.sif || '', atOpts()),
+    E('button', {class: 'go', onclick: saveCfg}, 'Salva impostazioni'));
+  return c;
+}
+
+/* ---------- salvataggi ---------- */
+const fail = e => toast('Non salvato: ' + (e && e.code === 'permission-denied' ? 'tempo scaduto o permessi mancanti' : (e && e.code) || 'errore'));
+async function savePron(id) {
+  const v = num(val('p.' + id, (S.pron[id] || {})[S.me]));
+  if (v == null || v <= 0) return toast('Scrivi un tempo valido, es. 6.72');
+  if (toD(S.perf[id].at) <= Date.now()) return toast('Pronostici chiusi');
+  try { await setDoc(doc(db, 'perf', id, 'pron', S.me), {t: v}); delete S.d['p.' + id]; toast('Salvato ✓'); draw(); } catch (e) { fail(e); }
+}
+async function saveFanta() {
+  if (fantaClosed()) return toast('Scelte chiuse');
+  const mine = S.fanta[S.me] || {}, mysb = (S.sbp[S.me] || {}).p || {};
+  const f = {}; AWARDS.forEach(([k]) => f[k] = val('f.' + k, mine[k] || ''));
+  const p = {}; atList().forEach(([id]) => { const v = num(val('s.' + id, mysb[id])); if (v != null && v > 0) p[id] = v; });
+  try {
+    await setDoc(doc(db, 'fanta', S.me), f); await setDoc(doc(db, 'sbpron', S.me), {p});
+    clearDrafts('f.'); clearDrafts('s.'); toast('Salvato ✓ Le scelte restano segrete fino alla scadenza'); draw();
+  } catch (e) { fail(e); }
+}
+async function saveAt() {
+  const cur = S.editAt ? S.at[S.editAt] || {} : {};
+  const n = String(val('a.n', cur.n || '')).trim(); if (!n) return toast('Scrivi il nome');
+  const data = {n, s: val('a.s', cur.s || 'M'), g: val('a.g', cur.g || MODES[0]), pb: num(val('a.pb', cur.pb)), fr: val('a.fr', cur.fr ? '1' : '') === '1'};
+  try {
+    if (S.editAt) await setDoc(doc(db, 'atleti', S.editAt), data); else await addDoc(collection(db, 'atleti'), data);
+    S.editAt = null; clearDrafts('a.'); toast('Atleta salvato ✓'); draw();
+  } catch (e) { fail(e); }
+}
+async function delAt(id) {
+  if (!confirm('Eliminare ' + S.at[id].n + '?')) return;
+  try { await deleteDoc(doc(db, 'atleti', id)); } catch (e) { fail(e); }
+}
+async function addPerf() {
+  const a = val('g.a', ''), at = val('g.at', '');
+  if (!S.at[a]) return toast('Scegli l’atleta'); if (!at) return toast('Inserisci data e orario');
+  try {
+    await addDoc(collection(db, 'perf'), {a, g: val('g.g', MODES[0]), m: String(val('g.m', '')).trim(), l: val('g.l', 'reg'),
+      at: Timestamp.fromDate(new Date(at)), t: null, w: null, stato: null});
+    ['g.a', 'g.at'].forEach(k => delete S.d[k]); toast('Prestazione aggiunta ✓'); draw();
+  } catch (e) { fail(e); }
+}
+async function saveRes(id) {
+  const p = S.perf[id], at = val('r.at.' + id, toInput(toD(p.at)));
+  const data = {t: num(val('r.t.' + id, p.t)), w: isIndoor(p.g) ? null : num(val('r.w.' + id, p.w)), stato: val('r.s.' + id, p.stato || '') || null};
+  if (at) data.at = Timestamp.fromDate(new Date(at));
+  if (data.stato) data.t = null;
+  try { await setDoc(doc(db, 'perf', id), data, {merge: true}); clearDrafts('r.'); toast('Salvato ✓'); draw(); } catch (e) { fail(e); }
+}
+async function delPerf(id) {
+  if (!confirm('Eliminare questa prestazione?')) return;
+  try { await deleteDoc(doc(db, 'perf', id)); } catch (e) { fail(e); }
+}
+async function saveCfg() {
+  const cfg = S.cfg, co = {}, liv = {};
+  ['M', 'F'].forEach(s => MODES.forEach(m => { const k = s + '|' + m, v = (cfg.coeff || {})[k] || [];
+    co[k] = [0, 1, 2].map(i => num(val('cfg.c.' + k + '.' + i, v[i]))); }));
+  LIVELLI.forEach(([k]) => liv[k] = num(val('cfg.liv.' + k, livCoeff(k))) ?? 1);
+  const dl = val('cfg.dl', toInput(fantaDL()));
+  const W = cfg.winners || {};
+  const data = {coeff: co, liv, ventoMax: num(val('cfg.vm', cfg.ventoMax ?? 2)) ?? 2, minGare: num(val('cfg.mg', cfg.minGare ?? 3)) ?? 3,
+    winners: {cag: val('cfg.w.cag', W.cag || '') || null, sif: val('cfg.w.sif', W.sif || '') || null},
+    fantaDeadline: dl ? Timestamp.fromDate(new Date(dl)) : null};
+  try { await setDoc(doc(db, 'config', 'main'), data); clearDrafts('cfg.'); toast('Impostazioni salvate ✓'); draw(); } catch (e) { fail(e); }
+}
+
+/* ---------- disegno ---------- */
+const TABS = [['prossime', 'Prossime', vProssime], ['risultati', 'Risultati', vRisultati], ['fanta', 'Fanta', vFanta],
+  ['class', 'Classifiche', vClass], ['atleti', 'Atleti e premi', vAtleti], ['admin', '⚙︎ Admin', vAdmin]];
+function draw() {
+  C = {}; pending = false;
+  if (!S.me) { $('#nav').replaceChildren(); $('#sub').replaceChildren(); $('#app').replaceChildren(vLogin()); return; }
+  const tabs = TABS.filter(t => t[0] !== 'admin' || S.admin);
+  if (!tabs.find(t => t[0] === S.tab)) S.tab = 'prossime';
+  $('#nav').replaceChildren(...tabs.map(([k, l]) => E('button', {class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; draw(); scrollTo(0, 0); }}, l)));
+  $('#sub').replaceChildren(E('span', {}, 'Ciao ' + nm(S.me)), E('button', {onclick: () => signOut(auth)}, 'Esci'));
+  $('#app').replaceChildren(tabs.find(t => t[0] === S.tab)[2]());
+}
+/* non ridisegnare mentre qualcuno sta scrivendo */
+let pending = false;
+function render() {
+  const a = document.activeElement;
+  if (a && a.closest && a.closest('#app') && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) { pending = true; return; }
+  draw();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (pending) render(); }, 0));
+
+/* ---------- Firebase ---------- */
+if (!firebaseConfig.apiKey) {
+  $('#app').replaceChildren(E('div', {class: 'card'}, E('h2', {}, 'Manca la configurazione'),
+    E('div', {class: 'mut'}, 'Apri il file e incolla la configurazione di Firebase in cima allo script.')));
+  throw new Error('firebaseConfig mancante');
+}
+const fb = initializeApp(firebaseConfig), auth = getAuth(fb), db = getFirestore(fb);
+
+function on(key, ref, cb) {
+  if (L[key]) return;
+  L[key] = onSnapshot(ref, cb, err => { console.warn(key, err.code); off(key); });
+}
+function off(key) { if (L[key]) { L[key](); delete L[key]; } }
+
+/* i pronostici degli altri si leggono solo dopo la chiusura: apre/chiude i listener al momento giusto */
+function sync() {
+  if (!S.me) return;
+  const now = Date.now();
+  for (const id in S.perf) {
+    const at = toD(S.perf[id].at), closed = at && at <= now;
+    if (closed) {
+      off('pm:' + id);
+      on('pa:' + id, collection(db, 'perf', id, 'pron'), q => { const m = {}; q.forEach(d => m[d.id] = d.data().t); S.pron[id] = m; render(); });
+    } else {
+      off('pa:' + id);
+      on('pm:' + id, doc(db, 'perf', id, 'pron', S.me), s => {
+        S.pron[id] = {...(S.pron[id] || {})};
+        if (s.exists()) S.pron[id][S.me] = s.data().t; else delete S.pron[id][S.me];
+        render();
+      });
+    }
+  }
+  for (const k in L) { const m = k.match(/^p[am]:(.+)$/); if (m && !S.perf[m[1]]) { off(k); delete S.pron[m[1]]; } }
+  if (fantaClosed()) {
+    off('fm'); off('sm');
+    on('fa', collection(db, 'fanta'), q => { S.fanta = {}; q.forEach(d => S.fanta[d.id] = d.data()); render(); });
+    on('sa', collection(db, 'sbpron'), q => { S.sbp = {}; q.forEach(d => S.sbp[d.id] = d.data()); render(); });
+  } else {
+    off('fa'); off('sa');
+    on('fm', doc(db, 'fanta', S.me), s => { S.fanta = s.exists() ? {[S.me]: s.data()} : {}; render(); });
+    on('sm', doc(db, 'sbpron', S.me), s => { S.sbp = s.exists() ? {[S.me]: s.data()} : {}; render(); });
+  }
+}
+
+async function login() {
+  const p = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, p); }
+  catch (e) { if (/popup/.test(e.code || '')) signInWithRedirect(auth, p); else toast('Accesso non riuscito: ' + (e.code || '')); }
+}
+
+onAuthStateChanged(auth, u => {
+  Object.keys(L).forEach(off);
+  Object.assign(S, {me: u ? u.uid : null, cfg: {}, at: {}, perf: {}, users: {}, pron: {}, fanta: {}, sbp: {}, d: {}, found: null});
+  if (!u) { draw(); return; }
+  S.email = (u.email || '').toLowerCase();
+  S.admin = ADMIN_EMAILS.map(x => x.toLowerCase()).includes(S.email);
+  setDoc(doc(db, 'users', u.uid), {name: u.displayName || S.email.split('@')[0]}, {merge: true}).catch(() => {});
+  on('cfg', doc(db, 'config', 'main'), s => { S.cfg = s.exists() ? s.data() : {}; sync(); render(); });
+  on('at', collection(db, 'atleti'), q => { S.at = {}; q.forEach(d => S.at[d.id] = d.data()); render(); });
+  on('perf', collection(db, 'perf'), q => { S.perf = {}; q.forEach(d => S.perf[d.id] = d.data()); sync(); render(); });
+  on('users', collection(db, 'users'), q => { S.users = {}; q.forEach(d => S.users[d.id] = d.data()); render(); });
+  draw();
+});
+setInterval(() => { sync(); render(); }, 30000);
+draw();
+</script></body></html>
