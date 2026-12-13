@@ -5,7 +5,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="League Air">
 <title>League Air</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏃%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f6f0;--card:#fff;--ink:#12233f;--mut:#5b6b82;--line:#dde3d6;--acc:#b8d432;--bad:#b3261e;color-scheme:light}
@@ -267,8 +269,12 @@ function vFanta() {
   if (!atList().length) return E('div', {class: 'card mut'}, 'Il responsabile deve ancora caricare gli atleti.');
   const card = E('div', {class: 'card'}, E('h2', {}, 'La mia Fantasquadra'),
     E('div', {class: 'mut small'}, (dl ? (lock ? 'Scelte chiuse dal ' : 'Scelte aperte fino al ') + fmtDT(dl) + '. ' : '') +
-      'Indovina chi vincerà ogni premio: 100 punti se vince, 50 se arriva 2°, 25 se arriva 3°. Cagacazzo e Rocco Siffredi li decidiamo a votazione a fine stagione. Puoi scegliere lo stesso atleta per più premi. Le scelte restano segrete fino alla scadenza.'));
-  AWARDS.forEach(([k, l]) => card.append(E('label', {}, l), pick('f.' + k, mine[k] || '', atOpts(), {disabled: lock})));
+      'Indovina chi vincerà ogni premio: 100 punti se vince, 50 se arriva 2°, 25 se arriva 3°. Cagacazzo e Rocco Siffredi li decidiamo a votazione a fine stagione. Ogni atleta può essere scelto per un solo premio. Le scelte restano segrete fino alla scadenza.'));
+  const curPick = k => val('f.' + k, mine[k] || '');
+  AWARDS.forEach(([k, l]) => {
+    const taken = new Set(AWARDS.filter(([o]) => o !== k).map(([o]) => curPick(o)).filter(Boolean));   // un atleta per un solo premio
+    card.append(E('label', {}, l), pick('f.' + k, mine[k] || '', atOpts().filter(([id]) => !id || !taken.has(id)), {disabled: lock, after: () => draw()}));
+  });
   card.append(E('h3', {}, 'Pronostici SB stagionale'),
     E('div', {class: 'mut small'}, 'Il miglior tempo stagionale di ogni atleta in ognuna delle sue distanze. Stessi punti dei pronostici gara (un campo vuoto vale 0), contano nella classifica Pronostici annuale.'));
   atList().forEach(([id, a]) => {
@@ -374,6 +380,11 @@ const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const RANGE = {'60m': [6, 10], '100m': [9.4, 15], '200m': [19, 32], '400m': [42, 80]};
 const today = () => toInput(new Date()).slice(0, 10);
+const defDay = () => {   // giorno più recente con prestazioni ancora senza risultato
+  const now = Date.now(), c = Object.values(S.perf).filter(p => toD(p.at) && toD(p.at) <= now && p.t == null && !p.stato)
+    .sort((a, b) => toD(b.at) - toD(a.at))[0];
+  return c ? toInput(toD(c.at)).slice(0, 10) : today();
+};
 const perfsOfDay = day => Object.entries(S.perf).filter(([, p]) => toInput(toD(p.at)).slice(0, 10) === day)
   .sort((a, b) => toD(a[1].at) - toD(b[1].at));
 
@@ -426,8 +437,8 @@ function candidates(p, lines) {
 function analyze() {
   const txt = val('x.txt', '');
   if (!txt.trim()) return toast('Incolla prima il testo dei risultati');
-  const perfs = perfsOfDay(val('x.day', today()));
-  if (!perfs.length) return toast('Nessuna prestazione in quel giorno');
+  const perfs = perfsOfDay(val('x.day', defDay()));
+  if (!perfs.length) return toast('Nessuna prestazione creata per quel giorno: creala prima qui sotto');
   const lines = parseLines(txt);
   S.found = perfs.map(([id, p]) => ({id, c: candidates(p, lines)}));
   S.found.forEach(f => {
@@ -451,9 +462,9 @@ async function confirmPaste() {
   S.found = null; clearDrafts('x.'); toast(n + ' risultati salvati ✓'); draw();
 }
 function aPaste() {
-  const day = val('x.day', today()), perfs = perfsOfDay(day);
+  const day = val('x.day', defDay()), perfs = perfsOfDay(day);
   const card = E('div', {class: 'card'}, E('h2', {}, '📋 Incolla risultati'),
-    E('div', {class: 'mut small'}, 'Apri la pagina dei risultati del meeting (FIDAL o altro), seleziona tutto, copia e incolla qui. L’app cerca i tuoi atleti in gara nel giorno scelto e propone tempo e vento.'),
+    E('div', {class: 'mut small'}, 'Funziona solo per prestazioni già create (riquadro «Nuova prestazione» qui sotto) nel giorno scelto. Copia e incolla la pagina dei risultati: l’app cerca quegli atleti e propone tempo e vento da confermare.'),
     E('label', {}, 'Giorno delle gare'),
     E('input', {type: 'date', value: day, onchange: e => { S.d['x.day'] = e.target.value; S.found = null; draw(); }}),
     E('div', {class: 'mut small', style: 'margin-top:4px'}, perfs.length ? perfs.length + ' prestazioni: ' + perfs.map(([, p]) => (S.at[p.a] || {n: '?'}).n).join(', ') : 'Nessuna prestazione in questo giorno.'),
@@ -547,6 +558,8 @@ async function saveFanta() {
   if (fantaClosed()) return toast('Scelte chiuse');
   const mine = S.fanta[S.me] || {}, mysb = (S.sbp[S.me] || {}).p || {};
   const f = {}; AWARDS.forEach(([k]) => f[k] = val('f.' + k, mine[k] || ''));
+  const chosen = Object.values(f).filter(Boolean);
+  if (new Set(chosen).size !== chosen.length) return toast('Ogni atleta può essere scelto per un solo premio');
   const p = {}; atList().forEach(([id, a]) => evList(a).forEach(g => { const k = id + '|' + g; const v = num(val('s.' + k, mysb[k])); if (v != null && v > 0) p[k] = v; }));
   try {
     await setDoc(doc(db, 'fanta', S.me), f); await setDoc(doc(db, 'sbpron', S.me), {p});

@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 👉 Scrivi qui la tua email Google (la stessa messa in ADMIN_EMAILS nel file dell'app)
+    function admin() {
+      return request.auth != null && request.auth.token.email in ['msartori820@gmail.com'];
+    }
+    function signed() { return request.auth != null; }
+    function cfg() { return get(/databases/$(database)/documents/config/main).data; }
+    function fantaOpen() {
+      return !exists(/databases/$(database)/documents/config/main)
+        || cfg().get('fantaDeadline', null) == null
+        || request.time < cfg().fantaDeadline;
+    }
+    function perfAt(pid) { return get(/databases/$(database)/documents/perf/$(pid)).data.at; }
+
+    match /config/{id} { allow read: if signed(); allow write: if admin(); }
+    match /atleti/{id} { allow read: if signed(); allow write: if admin(); }
+    match /users/{uid} { allow read: if signed(); allow write: if signed() && request.auth.uid == uid; }
+
+    match /perf/{pid} {
+      allow read: if signed();
+      allow write: if admin();
+      // pronostico sulla singola prestazione: segreto e modificabile fino all'orario di partenza
+      match /pron/{uid} {
+        allow read: if signed() && (request.auth.uid == uid || request.time >= perfAt(pid));
+        allow write: if signed() && request.auth.uid == uid && request.time < perfAt(pid)
+                     && request.resource.data.t is number;
+      }
+    }
+
+    // Fantasquadre e pronostici SB: segreti e modificabili fino alla scadenza
+    match /fanta/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || !fantaOpen());
+      allow write: if signed() && request.auth.uid == uid && fantaOpen();
+    }
+    match /sbpron/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || !fantaOpen());
+      allow write: if signed() && request.auth.uid == uid && fantaOpen();
+    }
+  }
+}
