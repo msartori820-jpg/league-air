@@ -82,7 +82,10 @@ const WA_DEF = {
   'F|100m outdoor': [9.92, -22, 0], 'F|200m outdoor': [2.242, -45.5, 0], 'F|400m outdoor': [0.335, -110, 0]
 };
 const FANTA_PTS = [100, 50, 25];          // 1°, 2°, 3° del premio
-const PRON_BASE = 100, PRON_K = 50, PRON_BONUS = 20;   // 100 − 50 × errore%, +20 se esatto
+const PRON_BASE = 100, PRON_BONUS = 20;   // 100 − severità × errore%, +20 se esatto
+const DIST = ['60m', '100m', '200m', '400m'];
+const SEV_DEF = {'60m': 30, '100m': 40, '200m': 40, '400m': 40};   // punti persi per ogni 1% di errore
+const distOf = g => (g || '').split(' ')[0];
 
 /* ---------- utilità ---------- */
 const $ = s => document.querySelector(s);
@@ -179,12 +182,13 @@ function awardRank(k) {
 }
 const awVal = (k, x) => VOTED.includes(k) ? '' : k === 'mvp' ? x.s.top + ' pt' : k === 'cos' ? 'σ ' + x.s.sd.toFixed(1) : (x.s.imp * 100 >= 0 ? '+' : '') + (x.s.imp * 100).toFixed(2) + '% (' + short(x.s.impEv) + ')';
 
+const sevOf = g => { const d = distOf(g), v = num((S.cfg.sev || {})[d]); return v != null ? v : (SEV_DEF[d] ?? 40); };
 function pronPts(p, guess) {
   if (guess == null) return 0;
   if (p.stato) return 0;                 // DNF / DQ
   if (p.t == null) return null;          // risultato non ancora inserito
   const err = Math.abs(guess - p.t) / p.t * 100;
-  let x = Math.max(0, Math.round(PRON_BASE - PRON_K * err));
+  let x = Math.max(0, Math.round(PRON_BASE - sevOf(p.g) * err));
   if (Math.abs(guess - p.t) < 0.005) x += PRON_BONUS;
   return x;
 }
@@ -199,10 +203,13 @@ function pronTot(mode) {   // 'an' | 'ap' | 'cl'
   }
   if (mode === 'an') for (const [u, d] of Object.entries(S.sbp)) for (const [key, g] of Object.entries(d.p || {})) {
     const [aid, ev] = key.split('|'); if (!S.at[aid] || !ev) continue;
-    const sb = atStats(aid).sbBy[ev]; if (sb != null) add(u, 'sb', pronPts({t: sb}, g));
+    const sb = atStats(aid).sbBy[ev]; if (sb != null) add(u, 'sb', pronPts({t: sb, g: ev}, g));
   }
   return Object.entries(t).map(([u, x]) => ({u, g: x.g, sb: x.sb, tot: x.g + x.sb})).sort((a, b) => b.tot - a.tot);
 }
+const inMode = (p, mode) => !(mode === 'ap' && !isIndoor(p.g)) && !(mode === 'cl' && isIndoor(p.g));
+const closedPerfs = mode => Object.entries(S.perf).filter(([, p]) => (p.t != null || p.stato) && inMode(p, mode))
+  .sort((a, b) => toD(b[1].at) - toD(a[1].at));
 function fantaTot() {
   const R = {}; AWARDS.forEach(([k]) => R[k] = awardRank(k).map(x => x.id));
   const t = {}; Object.keys(S.users).forEach(u => t[u] = 0);
@@ -227,7 +234,7 @@ function vProssime() {
   const open = Object.entries(S.perf).filter(([, p]) => toD(p.at) && toD(p.at) > now).sort((a, b) => toD(a[1].at) - toD(b[1].at));
   const c = E('div');
   c.append(E('div', {class: 'card'}, E('h2', {}, 'Prossime prestazioni'),
-    E('div', {class: 'mut small'}, 'Scrivi il tempo in secondi (es. 6.72). Puoi cambiarlo fino all’orario di partenza. Punti: 100 − 50 per ogni 1% di errore, +20 se lo becchi al centesimo.')));
+    E('div', {class: 'mut small'}, 'Scrivi il tempo in secondi (es. 6.72). Puoi cambiarlo fino all’orario di partenza. Punti: 100 meno ' + DIST.map(d => sevOf(d) + ' (' + d + ')').join(', ') + ' per ogni 1% di errore, +20 se lo becchi al centesimo.')));
   if (!open.length) c.append(E('div', {class: 'card mut'}, 'Nessuna prestazione in programma per ora.'));
   open.forEach(([id, p]) => {
     const a = S.at[p.a] || {n: '?'}; const mine = (S.pron[id] || {})[S.me];
@@ -301,15 +308,22 @@ function rankTable(head, rows) {
 function vClass() {
   const c = E('div');
   const segs = [['an', 'Pronostici · Anual'], ['ap', 'Apertura'], ['cl', 'Clausura'], ['fanta', 'Fantaclassifica'], ['tot', 'Complessiva']];
-  c.append(E('div', {class: 'seg'}, ...segs.map(([k, l]) => E('button', {class: S.cl === k ? 'on' : '', onclick: () => { S.cl = k; draw(); }}, l))));
+  c.append(E('div', {class: 'seg'}, ...segs.map(([k, l]) => E('button', {class: S.cl === k ? 'on' : '', onclick: () => { S.cl = k; S.det = null; draw(); }}, l))));
   const me = u => nm(u) + (u === S.me ? ' (tu)' : '');
-  if (S.cl === 'an') {
-    c.append(E('div', {class: 'card'}, E('h2', {}, 'Pronostici · Anual'),
-      E('div', {class: 'mut small'}, 'Somma di tutte le gare indoor e outdoor + pronostici SB stagionale (provvisori fino a fine stagione).'),
-      rankTable(['Giocatore', 'Gare', 'SB', 'Totale'], pronTot('an').map(r => [me(r.u), r.g, r.sb, r.tot]))));
-  } else if (S.cl === 'ap' || S.cl === 'cl') {
-    c.append(E('div', {class: 'card'}, E('h2', {}, S.cl === 'ap' ? 'Apertura · indoor' : 'Clausura · outdoor'),
-      rankTable(['Giocatore', 'Punti'], pronTot(S.cl).map(r => [me(r.u), r.g]))));
+  if (['an', 'ap', 'cl'].includes(S.cl)) {
+    if (S.det) { c.append(vDetail(S.det, S.cl)); return c; }
+    const rows = pronTot(S.cl), n = closedPerfs(S.cl).length, lead = rows.length ? rows[0].tot : 0, an = S.cl === 'an';
+    const title = {an: 'Pronostici · Anual', ap: 'Apertura · indoor', cl: 'Clausura · outdoor'}[S.cl];
+    c.append(E('div', {class: 'card'}, E('h2', {}, title),
+      E('div', {class: 'mut small'}, `Media/gara = punti delle gare ÷ ${n} prestazioni chiuse (un pronostico saltato vale 0).` +
+        (an ? ' Il Totale (gare + SB) decide la posizione. SB provvisori fino a fine stagione.' : '') + ' Tocca un nome per il dettaglio.'),
+      E('div', {class: 'w'}, E('table', {},
+        E('tr', {}, E('th', {}, '#'), E('th', {}, 'Giocatore'), E('th', {class: 'n'}, 'Media/gara'), an ? E('th', {class: 'n'}, 'SB') : '', E('th', {class: 'n'}, 'Totale'), E('th', {class: 'n'}, 'Distacco')),
+        ...rows.map((r, i) => E('tr', {style: 'cursor:pointer', onclick: () => { S.det = r.u; draw(); scrollTo(0, 0); }},
+          E('td', {}, i + 1), E('td', {}, E('u', {}, me(r.u))),
+          E('td', {class: 'n', style: 'font-weight:800;font-size:16px'}, n ? (r.g / n).toFixed(1).replace('.', ',') : '–'),
+          an ? E('td', {class: 'n'}, r.sb) : '', E('td', {class: 'n'}, r.tot.toLocaleString('it-IT')),
+          E('td', {class: 'n mut'}, lead - r.tot > 0 ? '−' + (lead - r.tot).toLocaleString('it-IT') : '–')))))));
   } else if (S.cl === 'fanta') {
     c.append(E('div', {class: 'card'}, E('h2', {}, 'Fantaclassifica'),
       E('div', {class: 'mut small'}, fantaClosed() ? 'Provvisoria: calcolata su chi è in testa ai premi adesso. Diventa definitiva a fine stagione.' : 'Le Fantasquadre si vedono dopo la scadenza delle scelte.'),
@@ -328,6 +342,31 @@ function vClass() {
       rankTable(['Giocatore', 'Fanta', 'Pronostici', 'Totale'], rows.map(r => [me(r.u), r.fp.toFixed(1), r.pp.toFixed(1), r.t.toFixed(1)]))));
   }
   return c;
+}
+
+function vDetail(u, mode) {
+  const dd = d => d ? d.toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit'}) : '';
+  const rows = closedPerfs(mode).map(([id, p]) => { const g = (S.pron[id] || {})[u]; return {p, g, pt: pronPts(p, g) || 0}; });
+  const tot = rows.reduce((s, r) => s + r.pt, 0);
+  const card = E('div', {class: 'card'},
+    E('button', {class: 'ghost', onclick: () => { S.det = null; draw(); }}, '← Classifica'),
+    E('h2', {style: 'margin-top:10px'}, nm(u)),
+    E('div', {class: 'mut small'}, `${tot.toLocaleString('it-IT')} punti in ${rows.length} prestazioni · media ${rows.length ? (tot / rows.length).toFixed(1).replace('.', ',') : '–'}`),
+    E('div', {class: 'w'}, E('table', {},
+      E('tr', {}, E('th', {}, 'Data'), E('th', {}, 'Atleta · gara'), E('th', {class: 'n'}, 'Pron.'), E('th', {class: 'n'}, 'Reale'), E('th', {class: 'n'}, 'Punti')),
+      ...rows.map(r => E('tr', {}, E('td', {}, dd(toD(r.p.at))), E('td', {}, (S.at[r.p.a] || {n: '?'}).n + ' · ' + short(r.p.g)),
+        E('td', {class: 'n'}, r.g == null ? '–' : fmtT(r.g)), E('td', {class: 'n'}, r.p.stato ? r.p.stato.toUpperCase() : fmtT(r.p.t)),
+        E('td', {class: 'n ok'}, r.pt + (r.p.t != null && r.g != null && Math.abs(r.g - r.p.t) < 0.005 ? ' 🎯' : '')))))));
+  if (mode === 'an') {
+    const p = (S.sbp[u] || {}).p || {};
+    const sb = Object.entries(p).map(([k, g]) => { const [aid, ev] = k.split('|'); const a = S.at[aid]; if (!a || !ev) return null;
+      const real = atStats(aid).sbBy[ev]; return {a, ev, g, real, pt: real != null ? pronPts({t: real, g: ev}, g) : null}; }).filter(Boolean);
+    card.append(E('h3', {}, 'Pronostici SB (provvisori)'), !sb.length ? E('div', {class: 'mut small'}, u === S.me || fantaClosed() ? 'Nessun pronostico SB.' : 'Visibili dopo la scadenza della Fanta.') :
+      E('div', {class: 'w'}, E('table', {},
+        E('tr', {}, E('th', {}, 'Atleta · gara'), E('th', {class: 'n'}, 'Pron.'), E('th', {class: 'n'}, 'SB'), E('th', {class: 'n'}, 'Punti')),
+        ...sb.map(r => E('tr', {}, E('td', {}, r.a.n + ' · ' + short(r.ev)), E('td', {class: 'n'}, fmtT(r.g)), E('td', {class: 'n'}, fmtT(r.real)), E('td', {class: 'n ok'}, r.pt ?? '–'))))));
+  }
+  return card;
 }
 
 function vAtleti() {
@@ -529,6 +568,9 @@ function aSet() {
     E('div', {class: 'g3'},
       E('div', {}, E('label', {}, 'Vento max'), field('cfg.vm', cfg.ventoMax ?? 2, {inputmode: 'decimal'})),
       E('div', {}, E('label', {}, 'Gare min. Costanza'), field('cfg.mg', cfg.minGare ?? 3, {inputmode: 'numeric'})), E('div')),
+    E('h3', {}, 'Severità pronostici gara'),
+    E('div', {class: 'mut small'}, 'Punti persi per ogni 1% di errore (vale anche per i pronostici SB). Più basso = più morbido. Cambiandolo si ricalcolano anche le gare già fatte.'),
+    E('div', {class: 'g3', style: 'grid-template-columns:repeat(4,1fr)'}, ...DIST.map(d => E('div', {}, E('label', {}, d), field('cfg.sev.' + d, sevOf(d), {inputmode: 'decimal'})))),
     E('h3', {}, 'Coefficienti livello gara (solo Fanta)'),
     ...LIVELLI.map(([k, l]) => E('div', {class: 'inl'}, E('span', {style: 'flex:2'}, l), field('cfg.liv.' + k, livCoeff(k), {inputmode: 'decimal', style: 'flex:1'}))),
     E('h3', {}, 'Coefficienti WA (punti = a × (tempo + b)² + c)'),
@@ -608,7 +650,8 @@ async function saveCfg() {
     co[k] = [0, 1, 2].map(i => num(val('cfg.c.' + k + '.' + i, v[i]))); }));
   LIVELLI.forEach(([k]) => liv[k] = num(val('cfg.liv.' + k, livCoeff(k))) ?? 1);
   const dl = val('cfg.dl', toInput(fantaDL()));
-  const data = {coeff: co, liv, ventoMax: num(val('cfg.vm', cfg.ventoMax ?? 2)) ?? 2, minGare: num(val('cfg.mg', cfg.minGare ?? 3)) ?? 3,
+  const sev = {}; DIST.forEach(d => sev[d] = num(val('cfg.sev.' + d, sevOf(d))) ?? SEV_DEF[d]);
+  const data = {coeff: co, liv, sev, ventoMax: num(val('cfg.vm', cfg.ventoMax ?? 2)) ?? 2, minGare: num(val('cfg.mg', cfg.minGare ?? 3)) ?? 3,
     winners: Object.fromEntries(VOTED.map(k => { const pd = podio(k); return [k, [0, 1, 2].map(i => val('cfg.w.' + k + '.' + i, pd[i] || '')).filter(Boolean)]; })),
     fantaDeadline: dl ? Timestamp.fromDate(new Date(dl)) : null};
   try { await setDoc(doc(db, 'config', 'main'), data); clearDrafts('cfg.'); toast('Impostazioni salvate ✓'); draw(); } catch (e) { fail(e); }
