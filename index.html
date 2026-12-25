@@ -72,7 +72,15 @@ import { getFirestore, doc, collection, onSnapshot, setDoc, addDoc, deleteDoc, T
 /* ---------- costanti di gioco ---------- */
 const MODES = ['60m indoor', '200m indoor', '400m indoor', '100m outdoor', '200m outdoor', '400m outdoor'];
 const AWARDS = [['mvp', 'MVP'], ['sor', 'Miglior sorpresa'], ['fre', 'Miglior freshman'], ['cos', 'Mister Costanza'], ['cag', 'Cagacazzo'], ['sif', 'Premio Rocco Siffredi']];
-const VOTED = ['cag', 'sif'];   // premi decisi a votazione: il podio lo inserisce l'admin
+const VOTED = ['cag', 'sif'];
+const AW_DESC = {   // come si decide ogni premio: aiuta a scegliere l'atleta giusto
+  mvp: 'Somma dei 3 migliori punteggi World Athletics della stagione, in qualsiasi distanza, moltiplicati per il livello della gara (Gold ×1,3). Premia chi va forte nei meeting importanti.',
+  sor: 'Il miglioramento più grande della SB rispetto al PB di inizio stagione, in percentuale, nella distanza dove migliora di più. Freshman esclusi. Premia chi fa il salto di qualità.',
+  fre: 'Come la Sorpresa, ma solo tra i freshman: chi migliora di più il proprio PB.',
+  cos: 'I punteggi World Athletics più regolari gara dopo gara (minima differenza tra le prestazioni), con almeno 3 gare valide. Premia chi non sbaglia mai una gara.',
+  cag: 'Votazione dello staff a buste chiuse a fine stagione.',
+  sif: 'Votazione dello staff a buste chiuse a fine stagione.'
+};   // premi decisi a votazione: il podio lo inserisce l'admin
 const LIVELLI = [['reg', 'Regionale', 1.0], ['naz', 'Nazionale / Assoluti', 1.1], ['int', 'Internazionale', 1.2], ['gold', 'Gold / Diamond League', 1.3]];
 // Coefficienti World Athletics (tabelle 2025): punti = a × (tempo + b)² + c — indoor = pista corta
 const WA_DEF = {
@@ -281,7 +289,7 @@ function vFanta() {
   const curPick = k => val('f.' + k, mine[k] || '');
   AWARDS.forEach(([k, l]) => {
     const taken = new Set(AWARDS.filter(([o]) => o !== k).map(([o]) => curPick(o)).filter(Boolean));   // un atleta per un solo premio
-    card.append(E('label', {}, l), pick('f.' + k, mine[k] || '', atOpts().filter(([id]) => !id || !taken.has(id)), {disabled: lock, after: () => draw()}));
+    card.append(E('label', {}, l), E('div', {class: 'mut small', style: 'margin:-2px 0 6px'}, AW_DESC[k]), pick('f.' + k, mine[k] || '', atOpts().filter(([id]) => !id || !taken.has(id)), {disabled: lock, after: () => draw()}));
   });
   card.append(E('h3', {}, 'Pronostici SB stagionale'),
     E('div', {class: 'mut small'}, 'Il miglior tempo stagionale di ogni atleta in ognuna delle sue distanze. Stessi punti dei pronostici gara (un campo vuoto vale 0), contano nella classifica Pronostici annuale.'));
@@ -375,7 +383,7 @@ function vAtleti() {
   const card = E('div', {class: 'card'}, E('h2', {}, 'Premi (provvisori)'));
   AWARDS.forEach(([k, l]) => {
     const r = awardRank(k).slice(0, 3);
-    card.append(E('h3', {}, l), r.length ? r.map((x, i) => E('div', {class: 'aw'}, E('span', {}, (i + 1) + '° ' + x.a.n), E('span', {class: 'ok'}, awVal(k, x))))
+    card.append(E('h3', {}, l), E('div', {class: 'mut small', style: 'margin-bottom:4px'}, AW_DESC[k]), r.length ? r.map((x, i) => E('div', {class: 'aw'}, E('span', {}, (i + 1) + '° ' + x.a.n), E('span', {class: 'ok'}, awVal(k, x))))
       : E('div', {class: 'mut small'}, VOTED.includes(k) ? 'Votazione a fine stagione.' : 'Ancora nessun dato.'));
   });
   c.append(card);
