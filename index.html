@@ -345,7 +345,7 @@ function vFanta() {
   const curPick = k => val('f.' + k, mine[k] || '');
   AWARDS.forEach(([k, l]) => {
     const taken = new Set(AWARDS.filter(([o]) => o !== k).map(([o]) => curPick(o)).filter(Boolean));   // un atleta per un solo premio
-    card.append(E('label', {}, l), E('div', {class: 'mut small', style: 'margin:-2px 0 6px'}, AW_DESC[k]), pick('f.' + k, mine[k] || '', atOpts().filter(([id]) => !id || !taken.has(id)), {disabled: lock, after: () => draw()}));
+    card.append(E('label', {}, l), E('div', {class: 'mut small', style: 'margin:-2px 0 6px'}, AW_DESC[k]), pick('f.' + k, mine[k] || '', atOpts().filter(([id]) => !id || (!taken.has(id) && (k === 'sor' ? !S.at[id].fr : k === 'fre' ? !!S.at[id].fr : true))), {disabled: lock, after: () => draw()}));
   });
   card.append(E('h3', {}, 'Pronostici SB stagionale'),
     E('div', {class: 'mut small'}, 'Il miglior tempo stagionale di ogni atleta in ognuna delle sue distanze. Stessi punti dei pronostici gara (un campo vuoto vale 0), contano nella classifica Pronostici annuale.'));
@@ -704,6 +704,8 @@ async function saveFanta() {
   const f = {}; AWARDS.forEach(([k]) => f[k] = val('f.' + k, mine[k] || ''));
   const chosen = Object.values(f).filter(Boolean);
   if (new Set(chosen).size !== chosen.length) return toast('Ogni atleta può essere scelto per un solo premio');
+  if (f.sor && S.at[f.sor] && S.at[f.sor].fr) return toast('Miglior sorpresa: scegli un atleta che non è freshman');
+  if (f.fre && S.at[f.fre] && !S.at[f.fre].fr) return toast('Miglior freshman: scegli un freshman');
   const p = {}; atList().forEach(([id, a]) => evList(a).forEach(g => { const k = id + '|' + g; const v = num(val('s.' + k, mysb[k])); if (v != null && v > 0) p[k] = v; }));
   try {
     await setDoc(doc(db, 'fanta', S.me), f); await setDoc(doc(db, 'sbpron', S.me), {p});
