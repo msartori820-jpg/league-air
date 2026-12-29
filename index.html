@@ -45,6 +45,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
 .aw{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
 .res{font:800 20px Montserrat;font-variant-numeric:tabular-nums}
+button.mh{display:block;width:100%;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.ev{font-weight:800;font-size:12px;letter-spacing:.5px;color:var(--mut);margin:12px 0 2px;text-transform:uppercase}
+.mrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.mrow>input,.mrow>select{width:88px;flex:none;padding:8px}
+.grow{flex:1;min-width:0}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#12233f;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;border:1px solid var(--acc)}
 #toast.on{opacity:1}
 </style></head><body>
@@ -81,7 +86,9 @@ const AW_DESC = {   // come si decide ogni premio: aiuta a scegliere l'atleta gi
   cag: 'Votazione dello staff a buste chiuse a fine stagione.',
   sif: 'Votazione dello staff a buste chiuse a fine stagione.'
 };   // premi decisi a votazione: il podio lo inserisce l'admin
-const LIVELLI = [['reg', 'Regionale', 1.0], ['naz', 'Nazionale / Assoluti', 1.1], ['int', 'Internazionale', 1.2], ['gold', 'Gold / Diamond League', 1.3]];
+const LIVELLI = [['reg', 'Regionale', 1.0], ['naz', 'Nazionale', 1.1], ['chal', 'Challenger', 1.15], ['bs', 'Bronze / Silver', 1.2],
+  ['int', 'Internazionale (Europei, Commonwealth…)', 1.25], ['gold', 'Gold / Diamond League', 1.3], ['wo', 'Mondiali / Olimpiadi', 1.4]];
+const LIV_V = 2;   // versione della scala livelli: i coefficienti salvati con la scala vecchia si ignorano
 // Coefficienti World Athletics (tabelle 2025): punti = a × (tempo + b)² + c — indoor = pista corta
 const WA_DEF = {
   'M|60m indoor': [68.6, -10.7, 0], 'M|200m indoor': [5.04, -36, 0], 'M|400m indoor': [0.981, -80.6, 0],
@@ -145,7 +152,7 @@ const clearDrafts = pre => Object.keys(S.d).forEach(k => { if (k.startsWith(pre)
 const nm = uid => (S.users[uid] && S.users[uid].name) || 'Giocatore';
 const atList = () => Object.entries(S.at).sort((a, b) => (a[1].n || '').localeCompare(b[1].n || ''));
 const atOpts = () => [['', '— scegli —'], ...atList().map(([id, a]) => [id, a.n])];
-const livCoeff = l => { const c = num((S.cfg.liv || {})[l]); if (c != null) return c; const d = LIVELLI.find(x => x[0] === l); return d ? d[2] : 1; };
+const livCoeff = l => { const c = S.cfg.livV === LIV_V ? num((S.cfg.liv || {})[l]) : null; if (c != null) return c; const d = LIVELLI.find(x => x[0] === l); return d ? d[2] : 1; };
 const evs = a => a.ev || (a.g ? {[a.g]: a.pb ?? null} : {});          // distanze dell'atleta → PB
 const evList = a => MODES.filter(m => m in evs(a));
 const short = g => g.replace('m indoor', ' ind').replace('m outdoor', '');
@@ -238,43 +245,92 @@ function vLogin() {
     E('button', {class: 'go', onclick: login}, 'Entra con Google'));
 }
 
+/* ---------- meeting: le prestazioni raggruppate per nome + giorno ---------- */
+const dayOf = p => toInput(toD(p.at)).slice(0, 10);
+const mKey = p => (p.m || 'Meeting') + '|' + dayOf(p);
+function groupMeetings(list) {
+  const g = {};
+  list.forEach(([id, p]) => { const k = mKey(p); (g[k] = g[k] || {key: k, m: p.m || 'Meeting', l: p.l, items: []}).items.push([id, p]); });
+  return Object.values(g).map(x => {
+    x.at = new Date(Math.min(...x.items.map(([, p]) => toD(p.at))));
+    x.items.sort((a, b) => MODES.indexOf(a[1].g) - MODES.indexOf(b[1].g) || (S.at[a[1].a] || {n: ''}).n.localeCompare((S.at[b[1].a] || {n: ''}).n));
+    return x;
+  });
+}
+const byEvent = items => { const o = {}; items.forEach(it => (o[it[1].g] = o[it[1].g] || []).push(it)); return Object.entries(o); };
+const fmtDay = d => d.toLocaleDateString('it-IT', {weekday: 'short', day: 'numeric', month: 'short'});
+const fmtHour = d => d.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'});
+const isOpen = (key, def) => (S.mOpen || (S.mOpen = {}))[key] ?? def;
+const toggle = key => { S.mOpen[key] = !isOpen(key, false); draw(); };
+function mHeader(x, right, sub, open) {
+  return E('button', {class: 'mh', 'aria-expanded': open ? 'true' : 'false', onclick: () => { S.mOpen[x.key] = !open; draw(); }},
+    E('div', {class: 'row'}, E('b', {style: 'font-size:16px'}, (open ? '▾ ' : '▸ ') + x.m), right),
+    E('div', {class: 'mut small', style: 'margin-top:2px'}, sub));
+}
+
 function vProssime() {
   const now = Date.now();
-  const open = Object.entries(S.perf).filter(([, p]) => toD(p.at) && toD(p.at) > now).sort((a, b) => toD(a[1].at) - toD(b[1].at));
+  const open = Object.entries(S.perf).filter(([, p]) => toD(p.at) && toD(p.at) > now);
+  let ms = groupMeetings(open).sort((a, b) => a.at - b.at);
+  const mine = id => (S.pron[id] || {})[S.me];
+  const todo = x => x.items.filter(([id]) => mine(id) == null).length;
   const c = E('div');
-  c.append(E('div', {class: 'card'}, E('h2', {}, 'Prossime prestazioni'),
-    E('div', {class: 'mut small'}, 'Scrivi il tempo in secondi (es. 6.72). Puoi cambiarlo fino all’orario di partenza. Punti: 100 meno ' + DIST.map(d => sevOf(d) + ' (' + d + ')').join(', ') + ' per ogni 1% di errore, +20 se lo becchi al centesimo.')));
-  if (!open.length) c.append(E('div', {class: 'card mut'}, 'Nessuna prestazione in programma per ora.'));
-  open.forEach(([id, p]) => {
-    const a = S.at[p.a] || {n: '?'}; const mine = (S.pron[id] || {})[S.me];
-    c.append(E('div', {class: 'card'},
-      E('div', {class: 'row'}, E('b', {}, a.n), E('span', {class: 'pill'}, '⏱ ' + left(toD(p.at)))),
-      E('div', {class: 'mut small'}, [p.g, p.m, livName(p.l)].filter(Boolean).join(' · ')),
-      E('div', {class: 'mut small'}, fmtDT(toD(p.at)) + (evs(a)[p.g] ? ' · PB ' + fmtT(evs(a)[p.g]) : '')),
-      E('div', {class: 'inl'}, field('p.' + id, mine ?? '', {inputmode: 'decimal', placeholder: 'il tuo tempo'}),
-        E('button', {class: 'go sm', onclick: () => savePron(id)}, mine != null ? 'Aggiorna' : 'Salva')),
-      mine != null ? E('div', {class: 'mut small', style: 'margin-top:6px'}, '✓ Il tuo pronostico: ' + fmtT(mine)) : ''));
+  c.append(E('div', {class: 'card'}, E('h2', {}, 'Prossimi meeting'),
+    E('div', {class: 'mut small'}, 'Tocca un meeting, scrivi i tempi in secondi (es. 6.72) e premi Salva tutti. Puoi cambiarli fino alla chiusura. Punti: 100 meno ' + DIST.map(d => sevOf(d) + ' (' + d + ')').join(', ') + ' per ogni 1% di errore, +20 se lo becchi al centesimo.'),
+    E('label', {style: 'display:flex;gap:8px;align-items:center;font-weight:600;margin-top:10px'},
+      E('input', {type: 'checkbox', style: 'width:auto', checked: !!S.onlyTodo, onchange: e => { S.onlyTodo = e.target.checked; draw(); }}), 'Solo i meeting da pronosticare')));
+  if (S.onlyTodo) ms = ms.filter(x => todo(x) > 0);
+  if (!ms.length) c.append(E('div', {class: 'card mut'}, S.onlyTodo ? 'Hai pronosticato tutto. 👏' : 'Nessun meeting in programma per ora.'));
+  ms.forEach((x, mi) => {
+    const op = isOpen(x.key, mi === 0), n = x.items.length, done = n - todo(x);
+    const card = E('div', {class: 'card'}, mHeader(x, E('span', {class: 'pill'}, '⏱ ' + left(x.at)),
+      `${fmtDay(x.at)} · chiude ${fmtHour(x.at)} · ${livName(x.l)} · ${n} atleti · ${done}/${n} pronosticati`, op));
+    if (op) {
+      byEvent(x.items).forEach(([g, its]) => {
+        card.append(E('div', {class: 'ev'}, g));
+        its.forEach(([id, p]) => {
+          const a = S.at[p.a] || {n: '?'}, pb = evs(a)[p.g], own = toD(p.at).getTime() !== x.at.getTime();
+          card.append(E('div', {class: 'mrow'},
+            E('div', {class: 'grow'}, E('div', {style: 'font-weight:700'}, a.n + (mine(id) != null ? ' ✓' : '')),
+              E('div', {class: 'mut small'}, (pb ? 'PB ' + fmtT(pb) : 'PB –') + (own ? ' · chiude ' + fmtHour(toD(p.at)) : ''))),
+            field('p.' + id, mine(id) ?? '', {inputmode: 'decimal', placeholder: 'tempo', 'aria-label': 'Pronostico ' + a.n + ' ' + g})));
+        });
+      });
+      card.append(E('button', {class: 'go', onclick: () => savePronMany(x.items.map(([id]) => id))}, 'Salva tutti'));
+    }
+    c.append(card);
   });
   return c;
 }
 
 function vRisultati() {
   const now = Date.now();
-  const done = Object.entries(S.perf).filter(([, p]) => toD(p.at) && toD(p.at) <= now).sort((a, b) => toD(b[1].at) - toD(a[1].at));
+  const done = Object.entries(S.perf).filter(([, p]) => toD(p.at) && toD(p.at) <= now);
+  const ms = groupMeetings(done).sort((a, b) => b.at - a.at);
   const c = E('div');
-  if (!done.length) return E('div', {class: 'card mut'}, 'Qui compariranno le prestazioni chiuse, con i pronostici di tutti.');
-  done.forEach(([id, p]) => {
-    const a = S.at[p.a] || {n: '?'};
-    const res = p.stato ? p.stato.toUpperCase() : p.t != null ? fmtT(p.t) + (p.w != null ? ` (${p.w > 0 ? '+' : ''}${p.w})` : '') : 'in attesa';
-    const rows = Object.entries(S.pron[id] || {}).map(([u, g]) => ({u, g, pt: pronPts(p, g)}))
-      .sort((x, y) => (y.pt ?? -1) - (x.pt ?? -1) || nm(x.u).localeCompare(nm(y.u)));
-    c.append(E('div', {class: 'card'},
-      E('div', {class: 'row'}, E('div', {}, E('b', {}, a.n), E('div', {class: 'mut small'}, [p.g, p.m, livName(p.l)].filter(Boolean).join(' · ')),
-        E('div', {class: 'mut small'}, fmtDT(toD(p.at)))), E('div', {class: 'res'}, res)),
-      rows.length ? E('div', {class: 'w'}, E('table', {}, E('tr', {}, E('th', {}, 'Giocatore'), E('th', {class: 'n'}, 'Pronostico'), E('th', {class: 'n'}, 'Punti')),
-        ...rows.map(r => E('tr', {}, E('td', {}, nm(r.u) + (r.u === S.me ? ' (tu)' : '')), E('td', {class: 'n'}, fmtT(r.g)),
-          E('td', {class: 'n ok'}, r.pt == null ? '–' : r.pt + (p.t != null && Math.abs(r.g - p.t) < 0.005 ? ' 🎯' : ''))))))
-        : E('div', {class: 'mut small', style: 'margin-top:8px'}, 'Nessun pronostico.')));
+  if (!ms.length) return E('div', {class: 'card mut'}, 'Qui compariranno i meeting chiusi, con i pronostici di tutti.');
+  ms.forEach((x, mi) => {
+    const op = isOpen(x.key, mi === 0);
+    const myPts = x.items.reduce((s, [id, p]) => s + (pronPts(p, (S.pron[id] || {})[S.me]) || 0), 0);
+    const waiting = x.items.filter(([, p]) => p.t == null && !p.stato).length;
+    const card = E('div', {class: 'card'}, mHeader(x, E('span', {class: 'pill'}, myPts + ' pt'),
+      `${fmtDay(x.at)} · ${livName(x.l)} · ${x.items.length} prestazioni` + (waiting ? ` · ${waiting} in attesa del risultato` : ''), op));
+    if (op) byEvent(x.items).forEach(([g, its]) => {
+      card.append(E('div', {class: 'ev'}, g));
+      its.forEach(([id, p]) => {
+        const a = S.at[p.a] || {n: '?'};
+        const res = p.stato ? p.stato.toUpperCase() : p.t != null ? fmtT(p.t) + (p.w != null ? ` (${p.w > 0 ? '+' : ''}${p.w})` : '') : 'in attesa';
+        const rows = Object.entries(S.pron[id] || {}).map(([u, gs]) => ({u, gs, pt: pronPts(p, gs)}))
+          .sort((q, r) => (r.pt ?? -1) - (q.pt ?? -1) || nm(q.u).localeCompare(nm(r.u)));
+        card.append(E('div', {style: 'padding:8px 0;border-bottom:1px solid var(--line)'},
+          E('div', {class: 'row'}, E('b', {}, a.n), E('span', {class: 'res', style: 'font-size:17px'}, res)),
+          rows.length ? E('div', {class: 'w'}, E('table', {},
+            ...rows.map(r => E('tr', {}, E('td', {}, nm(r.u) + (r.u === S.me ? ' (tu)' : '')), E('td', {class: 'n'}, fmtT(r.gs)),
+              E('td', {class: 'n ok'}, r.pt == null ? '–' : r.pt + (p.t != null && Math.abs(r.gs - p.t) < 0.005 ? ' 🎯' : ''))))))
+            : E('div', {class: 'mut small'}, 'Nessun pronostico.')));
+      });
+    });
+    c.append(card);
   });
   return c;
 }
@@ -544,30 +600,65 @@ function aPaste() {
 }
 
 function aGare() {
-  const c = E('div');
-  c.append(aPaste());
-  c.append(E('div', {class: 'card'}, E('h2', {}, 'Nuova prestazione'),
-    E('div', {class: 'mut small'}, 'Una riga per ogni atleta in gara. I pronostici si chiudono all’orario indicato.'),
-    E('label', {}, 'Atleta'), pick('g.a', '', atOpts(), {after: v => { if (S.at[v] && evList(S.at[v]).length) S.d['g.g'] = evList(S.at[v])[0]; draw(); }}),
-    E('label', {}, 'Gara'), pick('g.g', MODES[0], MODES.map(m => [m, m])),
-    E('label', {}, 'Meeting'), field('g.m', '', {placeholder: 'es. Meeting di Ancona'}),
-    E('label', {}, 'Livello'), pick('g.l', 'reg', LIVELLI.map(([k, l]) => [k, l + ' ×' + livCoeff(k)])),
-    E('label', {}, 'Data e orario di partenza'), field('g.at', '', {type: 'datetime-local'}),
-    E('button', {class: 'go', onclick: addPerf}, 'Aggiungi')));
-  const list = Object.entries(S.perf).sort((a, b) => (toD(b[1].at) || 0) - (toD(a[1].at) || 0));
-  c.append(E('div', {class: 'card'}, E('h2', {}, 'Prestazioni e risultati'),
-    E('div', {class: 'mut small'}, 'Inserisci tempo e vento (solo outdoor). DNF/DQ: tutti prendono 0.'),
-    !list.length ? E('div', {class: 'mut'}, 'Nessuna prestazione.') : '',
-    ...list.map(([id, p]) => E('div', {style: 'padding:10px 0;border-bottom:1px solid var(--line)'},
-      E('div', {class: 'row'}, E('b', {}, (S.at[p.a] || {n: '?'}).n + ' · ' + p.g), E('span', {class: 'mut small'}, livName(p.l))),
-      E('div', {class: 'mut small'}, (p.m || '') + ' · ' + fmtDT(toD(p.at))),
-      E('div', {class: 'g3', style: 'margin-top:8px'},
-        field('r.t.' + id, p.t ?? '', {inputmode: 'decimal', placeholder: 'tempo'}),
-        field('r.w.' + id, p.w ?? '', {inputmode: 'decimal', placeholder: 'vento', disabled: isIndoor(p.g)}),
-        pick('r.s.' + id, p.stato || '', [['', 'Arrivato'], ['dnf', 'DNF'], ['dq', 'DQ']])),
-      E('div', {class: 'inl'}, field('r.at.' + id, toInput(toD(p.at)), {type: 'datetime-local'})),
-      E('div', {class: 'inl'}, E('button', {class: 'go sm', onclick: () => saveRes(id)}, 'Salva'),
-        E('button', {class: 'ghost bad', onclick: () => delPerf(id)}, 'Elimina'))))));
+  const c = E('div'), rows = S.nmRows || (S.nmRows = [1]);
+  const evOpts = aid => (S.at[aid] && evList(S.at[aid]).length ? evList(S.at[aid]) : MODES).map(m => [m, m]);
+  const nmCard = E('div', {class: 'card'}, E('h2', {}, 'Nuovo meeting'),
+    E('div', {class: 'mut small'}, 'Nome, livello e orario una volta sola, poi gli atleti. I pronostici si chiudono all’orario del meeting.'),
+    E('label', {}, 'Nome del meeting'), field('nm.m', '', {placeholder: 'es. ISTAF Indoor Berlin'}),
+    E('label', {}, 'Livello'), pick('nm.l', 'reg', LIVELLI.map(([k, l]) => [k, l + ' ×' + livCoeff(k)])),
+    E('label', {}, 'Data e orario (chiusura pronostici)'), field('nm.at', '', {type: 'datetime-local'}),
+    E('label', {}, 'Atleti in gara'));
+  rows.forEach(r => {
+    const aid = val('nm.a.' + r, '');
+    nmCard.append(E('div', {class: 'inl', style: 'margin-top:6px'},
+      pick('nm.a.' + r, '', atOpts(), {'aria-label': 'Atleta', after: v => { const l = evOpts(v); S.d['nm.g.' + r] = l[0][0]; draw(); }}),
+      pick('nm.g.' + r, evOpts(aid)[0][0], evOpts(aid), {'aria-label': 'Gara'}),
+      E('button', {class: 'ghost', 'aria-label': 'Togli riga', onclick: () => { S.nmRows = rows.filter(x => x !== r); if (!S.nmRows.length) S.nmRows = [r + 1]; draw(); }}, '✕')));
+  });
+  nmCard.append(E('button', {class: 'ghost', style: 'margin-top:8px;width:100%', onclick: () => { rows.push(Math.max(...rows) + 1); draw(); }}, '+ Aggiungi atleta'),
+    E('button', {class: 'go', onclick: addMeeting}, 'Crea meeting'));
+  c.append(nmCard);
+
+  const now = Date.now(), all = groupMeetings(Object.entries(S.perf).filter(([, p]) => toD(p.at)));
+  const ms = [...all.filter(x => x.at > now).sort((a, b) => a.at - b.at), ...all.filter(x => x.at <= now).sort((a, b) => b.at - a.at)];
+  c.append(E('h2', {style: 'margin:18px 2px 8px'}, 'Meeting e risultati'));
+  if (!ms.length) c.append(E('div', {class: 'card mut'}, 'Nessun meeting.'));
+  ms.forEach(x => {
+    const op = isOpen('adm:' + x.key, false), k = 'mm.' + x.key + '.';
+    const missing = x.items.filter(([, p]) => x.at <= now && p.t == null && !p.stato).length;
+    const card = E('div', {class: 'card'}, E('button', {class: 'mh', onclick: () => { S.mOpen['adm:' + x.key] = !op; draw(); }},
+      E('div', {class: 'row'}, E('b', {style: 'font-size:16px'}, (op ? '▾ ' : '▸ ') + x.m), missing ? E('span', {class: 'pill'}, missing + ' risultati da inserire') : ''),
+      E('div', {class: 'mut small'}, `${fmtDay(x.at)} ${fmtHour(x.at)} · ${livName(x.l)} · ${x.items.length} prestazioni`)));
+    if (op) {
+      card.append(E('div', {class: 'g3', style: 'margin-top:10px;grid-template-columns:1.3fr 1fr'},
+        E('div', {}, E('label', {}, 'Nome'), field(k + 'm', x.m)), E('div', {}, E('label', {}, 'Livello'), pick(k + 'l', x.l || 'reg', LIVELLI.map(([q, l]) => [q, l])))),
+        E('label', {}, 'Orario del meeting'), field(k + 'at', toInput(x.at), {type: 'datetime-local'}),
+        E('div', {class: 'mut small', style: 'margin-top:8px'}, 'Risultati: tempo, vento (solo 100 e 200 outdoor), oppure DNF/DQ (tutti prendono 0).'));
+      byEvent(x.items).forEach(([g, its]) => {
+        card.append(E('div', {class: 'ev'}, g));
+        its.forEach(([id, p]) => {
+          const a = S.at[p.a] || {n: '?'}, own = toD(p.at).getTime() !== x.at.getTime(), showT = (S.rowT || (S.rowT = {}))[id] || own;
+          card.append(E('div', {class: 'mrow', style: 'flex-wrap:wrap'},
+            E('div', {class: 'grow', style: 'font-weight:700;min-width:90px'}, a.n),
+            field('r.t.' + id, p.t ?? '', {inputmode: 'decimal', placeholder: 'tempo', style: 'width:70px', 'aria-label': 'Tempo ' + a.n}),
+            isIndoor(p.g) ? '' : field('r.w.' + id, p.w ?? '', {inputmode: 'decimal', placeholder: 'vento', style: 'width:62px', 'aria-label': 'Vento ' + a.n}),
+            pick('r.s.' + id, p.stato || '', [['', 'OK'], ['dnf', 'DNF'], ['dq', 'DQ']], {style: 'width:70px', 'aria-label': 'Stato ' + a.n}),
+            E('button', {class: 'ghost', 'aria-label': 'Orario diverso per ' + a.n, onclick: () => { S.rowT[id] = !showT; draw(); }}, '⏱'),
+            E('button', {class: 'ghost bad', 'aria-label': 'Elimina ' + a.n, onclick: () => delPerf(id)}, '✕'),
+            showT ? E('div', {style: 'flex-basis:100%;display:flex;gap:8px;align-items:center'}, E('span', {class: 'mut small'}, 'Orario solo per questa gara:'),
+              field('r.at.' + id, toInput(toD(p.at)), {type: 'datetime-local', style: 'flex:1'})) : ''));
+        });
+      });
+      const ak = 'add.' + x.key + '.', aid = val(ak + 'a', '');
+      card.append(E('div', {class: 'inl', style: 'margin-top:10px'},
+        pick(ak + 'a', '', [['', '+ atleta'], ...atOpts().slice(1)], {'aria-label': 'Aggiungi atleta', after: v => { S.d[ak + 'g'] = evOpts(v)[0][0]; draw(); }}),
+        pick(ak + 'g', evOpts(aid)[0][0], evOpts(aid), {'aria-label': 'Gara'}),
+        E('button', {class: 'ghost', onclick: () => addToMeeting(x)}, 'Aggiungi')),
+        E('button', {class: 'go', onclick: () => saveMeeting(x)}, 'Salva meeting e risultati'));
+    }
+    c.append(card);
+  });
+  c.append(E('div', {style: 'margin-top:18px'}, aPaste()));
   return c;
 }
 function aSet() {
@@ -635,21 +726,55 @@ async function delAt(id) {
   if (!confirm('Eliminare ' + S.at[id].n + '?')) return;
   try { await deleteDoc(doc(db, 'atleti', id)); } catch (e) { fail(e); }
 }
-async function addPerf() {
-  const a = val('g.a', ''), at = val('g.at', '');
-  if (!S.at[a]) return toast('Scegli l’atleta'); if (!at) return toast('Inserisci data e orario');
+async function savePronMany(ids) {
+  const now = Date.now(); let n = 0, bad = 0, late = 0;
+  for (const id of ids) {
+    const key = 'p.' + id; if (!(key in S.d)) continue;
+    const raw = S.d[key]; const v = num(raw), cur = (S.pron[id] || {})[S.me];
+    if (raw === '' || raw == null) { delete S.d[key]; continue; }
+    if (v == null || v <= 0) { bad++; continue; }
+    if (!S.perf[id] || toD(S.perf[id].at) <= now) { late++; continue; }
+    if (v === cur) { delete S.d[key]; continue; }
+    try { await setDoc(doc(db, 'perf', id, 'pron', S.me), {t: v}); delete S.d[key]; n++; } catch (e) { late++; }
+  }
+  toast(n ? `Salvati ${n} pronostici ✓` + (bad ? ` · ${bad} tempi non validi` : '') + (late ? ` · ${late} già chiusi` : '')
+    : bad ? 'Controlla i tempi: scrivili come 6.72' : late ? 'Pronostici già chiusi' : 'Niente di nuovo da salvare');
+  draw();
+}
+async function addMeeting() {
+  const m = String(val('nm.m', '')).trim(), at = val('nm.at', ''), l = val('nm.l', 'reg');
+  if (!m) return toast('Scrivi il nome del meeting'); if (!at) return toast('Inserisci data e orario');
+  const rows = (S.nmRows || []).map(r => ({a: val('nm.a.' + r, ''), g: val('nm.g.' + r, '')})).filter(r => S.at[r.a]);
+  if (!rows.length) return toast('Aggiungi almeno un atleta');
   try {
-    await addDoc(collection(db, 'perf'), {a, g: val('g.g', MODES[0]), m: String(val('g.m', '')).trim(), l: val('g.l', 'reg'),
-      at: Timestamp.fromDate(new Date(at)), t: null, w: null, stato: null});
-    ['g.a', 'g.at'].forEach(k => delete S.d[k]); toast('Prestazione aggiunta ✓'); draw();
+    for (const r of rows) await addDoc(collection(db, 'perf'), {a: r.a, g: r.g || evList(S.at[r.a])[0] || MODES[0], m, l, at: Timestamp.fromDate(new Date(at)), t: null, w: null, stato: null});
+    clearDrafts('nm.'); S.nmRows = [1]; toast(`Meeting creato con ${rows.length} prestazioni ✓`); draw();
   } catch (e) { fail(e); }
 }
-async function saveRes(id) {
-  const p = S.perf[id], at = val('r.at.' + id, toInput(toD(p.at)));
-  const data = {t: num(val('r.t.' + id, p.t)), w: isIndoor(p.g) ? null : num(val('r.w.' + id, p.w)), stato: val('r.s.' + id, p.stato || '') || null};
-  if (at) data.at = Timestamp.fromDate(new Date(at));
-  if (data.stato) data.t = null;
-  try { await setDoc(doc(db, 'perf', id), data, {merge: true}); clearDrafts('r.'); toast('Salvato ✓'); draw(); } catch (e) { fail(e); }
+async function addToMeeting(x) {
+  const ak = 'add.' + x.key + '.', a = val(ak + 'a', '');
+  if (!S.at[a]) return toast('Scegli l’atleta');
+  const g = val(ak + 'g', evList(S.at[a])[0] || MODES[0]);
+  try { await addDoc(collection(db, 'perf'), {a, g, m: x.m, l: x.l || 'reg', at: Timestamp.fromDate(x.at), t: null, w: null, stato: null});
+    delete S.d[ak + 'a']; delete S.d[ak + 'g']; toast('Atleta aggiunto ✓'); draw(); } catch (e) { fail(e); }
+}
+async function saveMeeting(x) {
+  const k = 'mm.' + x.key + '.';
+  const m = String(val(k + 'm', x.m)).trim() || x.m, l = val(k + 'l', x.l || 'reg'), mat = val(k + 'at', toInput(x.at));
+  const mDate = mat ? new Date(mat) : x.at, moved = mDate.getTime() !== x.at.getTime();
+  try {
+    for (const [id, p] of x.items) {
+      const own = toD(p.at).getTime() !== x.at.getTime();
+      const rat = ('r.at.' + id) in S.d ? S.d['r.at.' + id] : null;
+      const at = rat ? new Date(rat) : (own ? toD(p.at) : mDate);
+      const stato = val('r.s.' + id, p.stato || '') || null;
+      const data = {m, l, at: Timestamp.fromDate(at), stato, t: stato ? null : num(val('r.t.' + id, p.t)),
+        w: stato || isIndoor(p.g) ? null : num(val('r.w.' + id, p.w))};
+      await setDoc(doc(db, 'perf', id), data, {merge: true});
+    }
+    const nk = m + '|' + toInput(mDate).slice(0, 10); if (nk !== x.key) S.mOpen['adm:' + nk] = true;
+    clearDrafts('r.'); clearDrafts(k); toast('Meeting salvato ✓' + (moved ? ' · orario aggiornato' : '')); draw();
+  } catch (e) { fail(e); }
 }
 async function delPerf(id) {
   if (!confirm('Eliminare questa prestazione?')) return;
@@ -663,7 +788,7 @@ async function saveCfg() {
   const dl = val('cfg.dl', toInput(fantaDL()));
   const sev = {}; DIST.forEach(d => sev[d] = num(val('cfg.sev.' + d, sevOf(d))) ?? SEV_DEF[d]);
   const wp = num(val('cfg.wp', wPron()));
-  const data = {coeff: co, liv, sev, wPron: wp != null && wp >= 0 && wp <= 100 ? wp : 70, ventoMax: num(val('cfg.vm', cfg.ventoMax ?? 2)) ?? 2, minGare: num(val('cfg.mg', cfg.minGare ?? 3)) ?? 3,
+  const data = {coeff: co, liv, livV: LIV_V, sev, wPron: wp != null && wp >= 0 && wp <= 100 ? wp : 70, ventoMax: num(val('cfg.vm', cfg.ventoMax ?? 2)) ?? 2, minGare: num(val('cfg.mg', cfg.minGare ?? 3)) ?? 3,
     winners: Object.fromEntries(VOTED.map(k => { const pd = podio(k); return [k, [0, 1, 2].map(i => val('cfg.w.' + k + '.' + i, pd[i] || '')).filter(Boolean)]; })),
     fantaDeadline: dl ? Timestamp.fromDate(new Date(dl)) : null};
   try { await setDoc(doc(db, 'config', 'main'), data); clearDrafts('cfg.'); toast('Impostazioni salvate ✓'); draw(); } catch (e) { fail(e); }
